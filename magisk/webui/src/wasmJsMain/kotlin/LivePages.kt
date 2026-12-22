@@ -8,7 +8,6 @@ import androidx.compose.ui.layout.ContentScale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
-import top.yukonga.miuix.kmp.icon.extended.Timer
 import kotlin.io.encoding.Base64
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -20,14 +19,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.ui.text.style.TextAlign
 import kotlin.math.roundToLong
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -42,15 +36,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import top.yukonga.miuix.kmp.basic.BasicComponent
+import top.yukonga.miuix.kmp.basic.BasicComponentDefaults
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CardDefaults
@@ -59,6 +54,7 @@ import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.extended.ChevronForward
 import top.yukonga.miuix.kmp.icon.extended.Delete
 import top.yukonga.miuix.kmp.icon.extended.Info
 import top.yukonga.miuix.kmp.icon.extended.Ok
@@ -71,20 +67,22 @@ import top.yukonga.miuix.kmp.icon.extended.Refresh
 import top.yukonga.miuix.kmp.icon.extended.Settings
 import top.yukonga.miuix.kmp.icon.extended.Tune
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import top.yukonga.miuix.kmp.utils.PressFeedbackType
+
+private val GROUP_TYPES = setOf("Selector", "URLTest", "Fallback", "Smart", "LoadBalance")
+private const val PROXY_CHUNK = 24
 
 /**
- * 代理：参照 zashboard——每个策略组一张卡片（图标、类型、当前节点、延迟），
- * 点按展开为节点网格，点节点切换，点延迟单独测速；配置里 hidden: true 的组不显示。
+ * 代理：遵循 Miuix 卡片列表——每个策略组一张卡片（图标、类型、当前节点、延迟），
+ * 点按展开节点列表（BasicComponent 行，与设置/设备页一致），点节点切换，点延迟单独测速；
+ * 配置里 hidden: true 的组不显示。
  */
 @Composable
 fun ProxiesPage(onBack: (() -> Unit)?) {
     val state = LiveProxies
-    val columns = (LocalPageWidth.current.value / 235).toInt().coerceIn(2, 5)
     var expanded by remember { mutableStateOf<Set<String>>(emptySet()) }
     val active = LocalPageActive.current
     LaunchedEffect(active) { if (active && state.stale) liveRead("读取代理组中…") { state.load() } }
-    Page(title = "代理", fullWidth = true, navigationIcon = { if (onBack != null) BackIcon(onBack) }, actions = {
+    Page(title = "代理", navigationIcon = { if (onBack != null) BackIcon(onBack) }, actions = {
         BarAction(MiuixIcons.Regular.Refresh, "刷新", enabled = liveIdle) { state.refresh() }
     }) {
         banner(if (!liveIdle) liveActivity else "", BannerKind.Progress, "activity")
@@ -99,16 +97,20 @@ fun ProxiesPage(onBack: (() -> Unit)?) {
         for (group in groups.orEmpty()) {
             val open = group.key in expanded
             item(key = "group:${group.key}") {
-                ProxyGroupCard(group, open) { expanded = if (open) expanded - group.key else expanded + group.key }
+                Card(Modifier.padding(horizontal = 12.dp).padding(bottom = 12.dp).fillMaxWidth()) {
+                    ProxyGroupHeader(group, open) { expanded = if (open) expanded - group.key else expanded + group.key }
+                }
             }
             if (open) {
-                if (!group.selectable) item(key = "auto:${group.key}") {
-                    Text("该组由内核自动选择，不能手动切换", fontSize = 12.sp, color = Tone.muted,
-                        modifier = Modifier.padding(horizontal = 24.dp).padding(bottom = 8.dp))
+                if (!group.selectable) item(key = "hint:${group.key}") { Caption("该组由内核自动选择，不能手动切换") }
+                // 节点可能有上百个：像规则页一样按块放进懒加载列表，展开时不用一次组合全部行
+                val chunks = group.options.chunked(PROXY_CHUNK)
+                items(chunks.size, key = { "nodes:${group.key}:$it" }) { index ->
+                    Card(Modifier.padding(horizontal = 12.dp).padding(bottom = 12.dp).fillMaxWidth()) {
+                        for (name in chunks[index]) ProxyNodeRow(group, name)
+                    }
                 }
-                val rows = group.options.chunked(columns)
-                items(rows.size, key = { "nodes:${group.key}:$it" }) { index -> ProxyNodeRow(group, rows[index], columns) }
-                item(key = "gap:${group.key}") { Spacer(Modifier.height(12.dp)) }
+                item(key = "actions:${group.key}") { ProxyGroupActions(group) }
             }
         }
     }
@@ -117,7 +119,7 @@ fun ProxiesPage(onBack: (() -> Unit)?) {
 
 private val WEIGHT_RANKS = mapOf("MostUsed" to "常用", "OccasionalUsed" to "偶尔", "RarelyUsed" to "很少")
 
-/** Smart 组的节点权重：节点名、使用频率、权重条（按组内最大权重归一）。 */
+/** Smart 组的节点权重：节点名、使用频率、权重值，底部权重条按组内最大值归一；行与设置页一致用 BasicComponent。 */
 @Composable
 private fun WeightsSheet() {
     val state = LiveProxies
@@ -129,13 +131,12 @@ private fun WeightsSheet() {
             when {
                 state.weightsError.isNotEmpty() -> EmptyState(MiuixIcons.Regular.Info, state.weightsError)
                 list == null -> Box(Modifier.fillMaxWidth().padding(vertical = 32.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+                list.isEmpty() -> EmptyState(MiuixIcons.Regular.Info, "暂无权重数据")
                 else -> {
                     val max = list.maxOf { it.weight }.takeIf { it > 0 } ?: 1.0
-                    Card(Modifier.weight(1f, fill = false), colors = CardDefaults.defaultColors(color = MiuixTheme.colorScheme.secondaryContainer)) {
-                        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp)) {
-                            WeightRow("节点", "频率", null, "权重", header = true)
-                            for (w in list) WeightRow(w.name, WEIGHT_RANKS[w.rank] ?: w.rank.ifEmpty { "-" }, (w.weight / max).toFloat(),
-                                ((w.weight * 10).roundToLong() / 10.0).let { if (it % 1.0 == 0.0) it.toLong().toString() else it.toString() })
+                    Card(colors = CardDefaults.defaultColors(color = MiuixTheme.colorScheme.secondaryContainer), modifier = Modifier.fillMaxWidth()) {
+                        LazyColumn(Modifier.fillMaxWidth().heightIn(max = 480.dp)) {
+                            items(list, key = { it.name }) { w -> WeightRow(w, max) }
                         }
                     }
                 }
@@ -145,21 +146,24 @@ private fun WeightsSheet() {
 }
 
 @Composable
-private fun WeightRow(name: String, rank: String, fraction: Float?, value: String, header: Boolean = false) {
-    val color = if (header) Tone.muted else MiuixTheme.colorScheme.onSurface
-    val size = if (header) 12.sp else 13.sp
-    Row(Modifier.fillMaxWidth().padding(vertical = if (header) 6.dp else 8.dp), verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text(name, fontSize = size, color = color, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-        Text(rank, fontSize = size, color = if (header) color else Tone.muted, maxLines = 1, softWrap = false, modifier = Modifier.width(32.dp))
-        Box(Modifier.width(72.dp)) {
-            if (fraction != null) Box(Modifier.fillMaxWidth().height(6.dp).clip(CircleShape).background(MiuixTheme.colorScheme.surfaceContainerHighest)) {
-                Box(Modifier.fillMaxWidth(fraction.coerceIn(0f, 1f)).height(6.dp).clip(CircleShape).background(MiuixTheme.colorScheme.primary))
+private fun WeightRow(w: LiveWeight, max: Double) {
+    val fraction = (w.weight / max).toFloat().coerceIn(0f, 1f)
+    BasicComponent(
+        title = w.name,
+        summary = "使用频率：" + (WEIGHT_RANKS[w.rank] ?: w.rank.ifEmpty { "-" }),
+        endActions = {
+            Text(formatWeight(w.weight), fontSize = 14.sp, fontWeight = FontWeight.Medium, color = MiuixTheme.colorScheme.onSurface)
+        },
+        bottomAction = {
+            Box(Modifier.fillMaxWidth().height(6.dp).clip(CircleShape).background(MiuixTheme.colorScheme.surfaceContainerHighest)) {
+                Box(Modifier.fillMaxWidth(fraction).height(6.dp).clip(CircleShape).background(MiuixTheme.colorScheme.primary))
             }
-        }
-        Text(value, fontSize = size, color = color, maxLines = 1, softWrap = false, textAlign = TextAlign.End, modifier = Modifier.width(36.dp))
-    }
+        },
+    )
 }
+
+private fun formatWeight(value: Double): String =
+    ((value * 10).roundToLong() / 10.0).let { if (it % 1.0 == 0.0) it.toLong().toString() else it.toString() }
 
 @Composable
 private fun delayColor(delay: Int?): Color = when {
@@ -173,7 +177,7 @@ private fun delayColor(delay: Int?): Color = when {
 private fun delayText(delay: Int?): String = when {
     delay == null -> "测速"
     delay <= 0 -> "超时"
-    else -> "$delay"
+    else -> "$delay ms"
 }
 
 private fun groupLabel(type: String): String = when (type) {
@@ -185,84 +189,96 @@ private fun groupLabel(type: String): String = when (type) {
     else -> type
 }
 
+/** 延迟显示与单节点测速入口：点按测速；固定最小尺寸，测速时换成转圈，行高不跳。 */
 @Composable
-private fun DelayChip(name: String, modifier: Modifier = Modifier) {
+private fun DelayText(name: String) {
     val state = LiveProxies
     val delay = state.delays[name]
     val testing = name in state.testing
-    // 固定高度与最小宽度：测速时文字换成转圈，尺寸不变，卡片不会跟着跳
-    Box(modifier.height(20.dp).defaultMinSize(minWidth = 40.dp).clip(RoundedCornerShape(8.dp)).clickable(enabled = !testing) { state.testNode(name) }
-        .padding(horizontal = 6.dp), contentAlignment = Alignment.Center) {
-        if (testing) CircularProgressIndicator(size = 12.dp, strokeWidth = 1.5.dp)
-        else Text(delayText(delay), fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium, color = delayColor(delay), maxLines = 1)
+    Box(
+        Modifier.heightIn(min = 36.dp).defaultMinSize(minWidth = 60.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .clickable(enabled = !testing) { state.testNode(name) }
+            .padding(horizontal = 8.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (testing) CircularProgressIndicator(size = 14.dp, strokeWidth = 1.5.dp)
+        else Text(delayText(delay), fontSize = 14.sp, fontWeight = FontWeight.Medium, color = delayColor(delay), maxLines = 1, softWrap = false)
     }
 }
 
 @Composable
-private fun ProxyGroupCard(group: LiveProxyGroup, open: Boolean, onToggle: () -> Unit) {
-    val state = LiveProxies
-    val testing = group.key in state.testing
-    Card(Modifier.padding(horizontal = 12.dp).padding(bottom = if (open) 8.dp else 12.dp).fillMaxWidth()) {
-        Row(Modifier.fillMaxWidth().clickable(onClick = onToggle).padding(start = 16.dp, end = 8.dp, top = 14.dp, bottom = 14.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            GroupIcon(group.icon, group.name)
-            Column(Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(group.name, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        color = MiuixTheme.colorScheme.onSurface, modifier = Modifier.weight(1f, fill = false))
-                    Tag(groupLabel(group.type), Tone.muted)
-                    Text("${group.options.size}", fontSize = 12.sp, color = Tone.muted)
-                }
-                Text(group.selected.ifEmpty { "未选择" }, fontSize = 13.sp, color = Tone.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+private fun ProxyGroupHeader(group: LiveProxyGroup, open: Boolean, onToggle: () -> Unit) {
+    BasicComponent(
+        title = group.name,
+        summary = listOf(groupLabel(group.type), group.selected.ifEmpty { "未选择" }).joinToString(" · "),
+        startAction = { Box(Modifier.padding(end = 12.dp)) { GroupIcon(group.icon, group.name, 36.dp) } },
+        endActions = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (group.selected.isNotEmpty()) DelayText(group.selected)
+                Icon(
+                    MiuixIcons.Regular.ChevronForward,
+                    contentDescription = if (open) "收起 ${group.name}" else "展开 ${group.name}",
+                    tint = Tone.muted,
+                    modifier = Modifier.padding(start = 2.dp).size(20.dp).rotate(if (open) -90f else 90f),
+                )
             }
-            if (group.type == "Smart") Box(Modifier.height(28.dp).clip(RoundedCornerShape(8.dp)).clickable { state.showWeights(group) }
-                .padding(horizontal = 8.dp), contentAlignment = Alignment.Center) {
-                Text("权重", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = MiuixTheme.colorScheme.primary, maxLines = 1)
-            }
-            if (group.selected.isNotEmpty()) DelayChip(group.selected)
-            Box(Modifier.size(36.dp).clip(CircleShape).clickable(enabled = !testing) { state.test(group) }, contentAlignment = Alignment.Center) {
-                if (testing) CircularProgressIndicator(size = 18.dp, strokeWidth = 2.dp)
-                else Icon(MiuixIcons.Regular.Timer, "测试 ${group.name} 的延迟", tint = MiuixTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
-            }
-        }
-    }
+        },
+        onClick = onToggle,
+    )
 }
 
 @Composable
-private fun ProxyNodeRow(group: LiveProxyGroup, names: List<String>, columns: Int) {
-    Row(Modifier.padding(horizontal = 12.dp).padding(bottom = 8.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        for (name in names) ProxyNodeChip(group, name, Modifier.weight(1f))
-        repeat(columns - names.size) { Spacer(Modifier.weight(1f)) }
-    }
-}
-
-@Composable
-private fun ProxyNodeChip(group: LiveProxyGroup, name: String, modifier: Modifier) {
+private fun ProxyNodeRow(group: LiveProxyGroup, name: String) {
     val state = LiveProxies
     val selected = name == group.selected
     val node = state.nodes[name]
-    val primary = MiuixTheme.colorScheme.primary
-    Column(
-        modifier.clip(RoundedCornerShape(14.dp))
-            .background(if (selected) primary.copy(alpha = 0.14f) else MiuixTheme.colorScheme.surfaceContainer)
-            .clickable(enabled = group.selectable && state.writable && !selected) { state.select(group, name) }
-            .padding(start = 12.dp, end = 6.dp, top = 10.dp, bottom = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            GroupIcon(node?.icon.orEmpty(), name, 28.dp)
-            Text(name, fontSize = 13.sp, lineHeight = 17.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(end = 6.dp),
-                color = if (selected) primary else MiuixTheme.colorScheme.onSurface,
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal)
-        }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            val subtitle = when {
-                node == null -> ""
-                node.type in setOf("Selector", "URLTest", "Fallback", "Smart", "LoadBalance") -> "策略组"
-                else -> node.type + if (node.udp) " · UDP" else ""
+    val subtitle = when {
+        node == null -> ""
+        node.type in GROUP_TYPES -> "策略组"
+        else -> node.type + if (node.udp) " · UDP" else ""
+    }
+    val canSelect = group.selectable && state.writable && !selected
+    BasicComponent(
+        title = name,
+        titleColor = BasicComponentDefaults.titleColor(
+            color = if (selected) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurface,
+        ),
+        summary = subtitle.ifEmpty { null },
+        startAction = { Box(Modifier.padding(end = 12.dp)) { GroupIcon(node?.icon.orEmpty(), name, 32.dp) } },
+        endActions = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                DelayText(name)
+                if (selected) Icon(
+                    MiuixIcons.Regular.Ok,
+                    contentDescription = "当前节点",
+                    tint = MiuixTheme.colorScheme.primary,
+                    modifier = Modifier.padding(start = 2.dp).size(20.dp),
+                )
             }
-            Text(subtitle, fontSize = 11.sp, color = Tone.muted, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-            DelayChip(name)
+        },
+        onClick = if (canSelect) ({ state.select(group, name) }) else null,
+    )
+}
+
+/** 展开后的组操作：圆角卡片外的文字按钮行，与首页「停止 / 重启 / 切换节点」一致。 */
+@Composable
+private fun ProxyGroupActions(group: LiveProxyGroup) {
+    val state = LiveProxies
+    val testing = group.key in state.testing
+    Row(
+        Modifier.padding(horizontal = 12.dp).padding(bottom = 12.dp).fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        TextButton(
+            text = if (testing) "测速中…" else "组测速",
+            onClick = { state.test(group) },
+            enabled = !testing,
+            modifier = Modifier.weight(1f),
+            colors = ButtonDefaults.textButtonColorsPrimary(),
+        )
+        if (group.type == "Smart") {
+            TextButton(text = "权重", onClick = { state.showWeights(group) }, modifier = Modifier.weight(1f))
         }
     }
 }
@@ -297,13 +313,17 @@ private fun decodeIcon(uri: String): ImageBitmap? {
     return org.jetbrains.skia.Image.makeFromEncoded(bytes).toComposeImageBitmap()
 }
 
+/** 图标占位字：跳过 `[` 等前缀符号，取名称里第一个字母或数字（中文即首字）。 */
+private fun iconInitial(name: String): String =
+    name.firstOrNull { it.isLetterOrDigit() }?.toString()?.uppercase() ?: name.take(1).ifEmpty { "?" }
+
 /** 策略组 / 节点图标：经 bridge 下载并缓存；没有或加载失败时显示名称首字（策略组编辑列表也用）。 */
 @Composable
 internal fun GroupIcon(url: String, name: String, size: androidx.compose.ui.unit.Dp = 36.dp) {
     val modifier = Modifier.size(size).clip(RoundedCornerShape(8.dp))
     if (url.isEmpty()) {
         Box(modifier.background(MiuixTheme.colorScheme.secondaryContainer), contentAlignment = Alignment.Center) {
-            Text(name.take(1).ifEmpty { "?" }, color = MiuixTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+            Text(iconInitial(name), color = MiuixTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
         }
         return
     }
@@ -331,7 +351,7 @@ internal fun GroupIcon(url: String, name: String, size: androidx.compose.ui.unit
         Image(bitmap, name, modifier, contentScale = ContentScale.Fit)
     } else {
         Box(modifier.background(MiuixTheme.colorScheme.secondaryContainer), contentAlignment = Alignment.Center) {
-            Text(name.take(1).ifEmpty { "?" }, color = MiuixTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+            Text(iconInitial(name), color = MiuixTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
         }
     }
 }
