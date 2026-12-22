@@ -403,15 +403,24 @@ internal object LiveProxies {
         stale = true
         error = ""
         try {
-            val result = liveCapture {
-                liveControllerRead("/proxies").also {
-                    check(it["proxies"] is JsonObject) { "控制器响应缺少 proxies 对象" }
+            // 订阅节点不在 /proxies 里：单独读订阅，节点类型、图标与单节点测速都要用
+            val (result, providersResult) = coroutineScope {
+                val proxiesJob = async {
+                    liveCapture {
+                        liveControllerRead("/proxies").also {
+                            check(it["proxies"] is JsonObject) { "控制器响应缺少 proxies 对象" }
+                        }
+                    }
                 }
+                val providersJob = async { liveCapture { liveControllerRead("/providers/proxies") } }
+                proxiesJob.await() to providersJob.await()
             }
             error = result.error
             val proxies = result.value?.get("proxies") as? JsonObject ?: return
+            val (providerNodes, owners) = readProviders(providersResult.value)
+            providerOf = owners
             readDelays(proxies)
-            nodes = proxies.mapNotNull { (name, element) ->
+            nodes = providerNodes + proxies.mapNotNull { (name, element) ->
                 val proxy = element as? JsonObject ?: return@mapNotNull null
                 name to LiveNode(proxy.liveText("type"), proxy.liveBoolean("udp") == true, proxy.liveText("icon"))
             }.toMap()
@@ -445,6 +454,7 @@ internal object LiveProxies {
     var delays by mutableStateOf<Map<String, Int>>(emptyMap())
     var nodes by mutableStateOf<Map<String, LiveNode>>(emptyMap())
     var testing by mutableStateOf<Set<String>>(emptySet())
+    private var providerOf: Map<String, String> = emptyMap()
 
     private fun readDelays(proxies: JsonObject) {
         delays = proxies.mapNotNull { (name, element) ->
@@ -452,6 +462,27 @@ internal object LiveProxies {
             val delay = (history?.lastOrNull() as? JsonObject)?.liveNumber("delay")?.toInt()
             if (delay != null && delay > 0) name to delay else null
         }.toMap()
+    }
+
+    /** 订阅节点与所属订阅；Compatible 是 mihomo 为策略组生成的虚拟订阅，不算。 */
+    private fun readProviders(value: JsonObject?): Pair<Map<String, LiveNode>, Map<String, String>> {
+        val providers = value?.get("providers") as? JsonObject
+            ?: return emptyMap<String, LiveNode>() to emptyMap()
+        val nodes = mutableMapOf<String, LiveNode>()
+        val owners = mutableMapOf<String, String>()
+        for ((providerName, element) in providers) {
+            val provider = element as? JsonObject ?: continue
+            if (provider.liveText("vehicleType") == "Compatible") continue
+            val list = provider["proxies"] as? JsonArray ?: continue
+            for (item in list) {
+                val proxy = item as? JsonObject ?: continue
+                val name = proxy.liveText("name")
+                if (name.isEmpty() || name in owners) continue
+                owners[name] = providerName
+                nodes[name] = LiveNode(proxy.liveText("type"), proxy.liveBoolean("udp") == true, proxy.liveText("icon"))
+            }
+        }
+        return nodes to owners
     }
 
     /** 组测速：一次请求测完组内全部节点，未返回的节点视为超时。 */
@@ -503,16 +534,27 @@ internal object LiveProxies {
         weightsOf = null
     }
 
-    /** 单节点测速（点按节点上的延迟）。 */
+    /** 单节点测速（点按节点上的延迟）：订阅节点不在 /proxies 中，要走订阅的 healthcheck 接口。 */
     fun testNode(name: String) {
         if (name in testing) return
         testing = testing + name
         liveScope.launch {
             try {
                 val url = liveEncodeComponent("https://cp.cloudflare.com/generate_204")
-                val result = liveCapture { liveControllerRead("/proxies/${liveEncodeComponent(name)}/delay?url=$url&timeout=5000") }
+                val provider = providerOf[name]
+                val path = if (provider != null)
+                    "/providers/proxies/${liveEncodeComponent(provider)}/${liveEncodeComponent(name)}/healthcheck"
+                else
+                    "/proxies/${liveEncodeComponent(name)}/delay"
+                val result = liveCapture { liveControllerRead("$path?url=$url&timeout=5000") }
                 val delay = result.value?.liveNumber("delay")?.toInt()
-                delays = delays + (name to (delay ?: 0))
+                when {
+                    delay != null && delay > 0 -> delays = delays + (name to delay)
+                    result.value != null -> delays = delays + (name to 0)
+                    // 504/503/408 是测速超时；其他错误（例如接口不存在）提示出来，不要都显示成超时
+                    Regex("HTTP (?:408|503|504)").containsMatchIn(result.error) -> delays = delays + (name to 0)
+                    else -> feedback.error = "测速失败：${result.error}"
+                }
             } finally {
                 testing = testing - name
             }

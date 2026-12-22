@@ -234,12 +234,32 @@ function mockBackend() {
       }
       case 'controller': {
         const p = payload.path || '';
-        const weightsOf = /^\/group\/(.+)\/weights$/.exec(p);
+        const route = p.split('?')[0];
+        const weightsOf = /^\/group\/(.+)\/weights$/.exec(route);
+        const groupDelay = /^\/group\/(.+)\/delay$/.exec(route);
+        const providerNode = /^\/providers\/proxies\/([^/]+)\/([^/]+)\/healthcheck$/.exec(route);
+        const delayFor = (name) => {
+          if (name in delays) return delays[name];
+          const nested = groups.find((x) => x.name === name);
+          const nestedDelay = nested && delays[nested.now];
+          return nestedDelay !== undefined ? nestedDelay : 60 + Math.round(Math.random() * 200);
+        };
         if (weightsOf) {
           const g = groups.find((x) => x.name === decodeURIComponent(weightsOf[1]));
           const ranks = ['MostUsed', 'OccasionalUsed', 'OccasionalUsed', 'RarelyUsed'];
           result = { ok: true, data: { weights: g ? g.all.map((Name, i) => ({ Name, Rank: ranks[Math.min(i, 3)], Weight: Math.max(0, 100 - i * 20) })) : [] } };
+        } else if (groupDelay) {
+          const g = groups.find((x) => x.name === decodeURIComponent(groupDelay[1]));
+          const data = {};
+          for (const name of g ? g.all : []) data[name] = delayFor(name);
+          result = { ok: true, data };
+        } else if (providerNode) {
+          result = { ok: true, data: { delay: delays[decodeURIComponent(providerNode[2])] ?? 70 + Math.round(Math.random() * 90) } };
         } else if (p.startsWith('/proxies') && p.includes('/delay')) result = { ok: true, data: { delay: 70 + Math.round(Math.random() * 90) } };
+        else if (route === '/providers/proxies') {
+          const proxies = Object.entries(delays).filter(([name]) => name !== 'DIRECT').map(([name, delay]) => ({ name, type: 'Vless', udp: true, icon: '', history: [{ delay }] }));
+          result = { ok: true, data: { providers: { '示例订阅': { name: '示例订阅', type: 'Proxy', vehicleType: 'HTTP', proxies } } } };
+        }
         else if (p === '/proxies') {
           const proxies = {};
           for (const g of groups) proxies[g.name] = { name: g.name, type: g.type, now: g.now, all: g.all, icon: g.icon || '', hidden: !!g.hidden, history: [] };

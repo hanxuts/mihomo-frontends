@@ -247,6 +247,11 @@ function startController(port, secret) {
 			return send(res, 200, { weights: g.all.slice(0, 8).map((Name, i) => ({ Name, Rank: ranks[Math.min(i, 3)], Weight: Math.max(0, 100 - i * 20) })) });
 		}
 		if (m === 'GET' && p === '/providers/proxies') return send(res, 200, { providers: world.providers });
+		// 订阅里的单个节点测速（LuCI 代理页点节点上的延迟）
+		if ((mm = p.match(/^\/providers\/proxies\/([^/]+)\/([^/]+)\/healthcheck$/)) && m === 'GET') {
+			if (!world.providers[mm[1]]) return send(res, 404, { message: 'not found' });
+			return send(res, 200, { delay: retest(mm[2]) });
+		}
 		if ((mm = p.match(/^\/providers\/proxies\/([^/]+)(\/healthcheck)?$/))) {
 			const pv = world.providers[mm[1]];
 			if (!pv) return send(res, 404, { message: 'not found' });
