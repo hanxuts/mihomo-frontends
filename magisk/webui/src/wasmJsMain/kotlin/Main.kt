@@ -19,6 +19,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import kotlin.math.abs
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -68,6 +70,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import mihomo.resources.Res
+import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
 import top.yukonga.miuix.kmp.basic.NavigationBar
 import top.yukonga.miuix.kmp.basic.NavigationBarItem
@@ -267,11 +270,15 @@ private fun MihomoApp() {
     }
 }
 
+private val SidebarWidth = 216.dp
+private val SidebarGap = 12.dp
+private val SidebarTotalWidth = SidebarWidth + SidebarGap * 2
+
 @Composable
 private fun AppShell(navigator: Navigator) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val wide = maxWidth >= 1000.dp
-        val contentWidth = if (wide) (maxWidth - 216.dp).coerceAtMost(1240.dp) else maxWidth.coerceAtMost(720.dp)
+        val contentWidth = if (wide) (maxWidth - SidebarTotalWidth).coerceAtMost(1240.dp) else maxWidth.coerceAtMost(720.dp)
         CompositionLocalProvider(LocalWideLayout provides wide, LocalPageWidth provides contentWidth) {
             // 首页的网速、出口、eBPF、订阅在 WebUI 打开期间一直在后台更新，切回首页直接显示，历史曲线不丢
             LaunchedEffect(Unit) { LiveHome.run() }
@@ -286,22 +293,29 @@ private fun AppShell(navigator: Navigator) {
 @Composable
 private fun DesktopNavigation(navigator: Navigator) {
     val links = tabs + listOf("connections" to "连接", "logs" to "日志", "tailscale" to "Tailscale", "webui" to "网页管理", "enhanced" to "设备控制")
-    Column(Modifier.width(216.dp).fillMaxHeight().background(MiuixTheme.colorScheme.surfaceContainer).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("mihomo", fontWeight = FontWeight.Bold, fontSize = 26.sp, color = MiuixTheme.colorScheme.primary,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 24.dp))
-        for ((route, title) in links) {
-            val selected = navigator.current == route
-            Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
-                .background(if (selected) MiuixTheme.colorScheme.primary.copy(alpha = 0.12f) else androidx.compose.ui.graphics.Color.Transparent)
-                .clickable(role = androidx.compose.ui.semantics.Role.Button) { navigator.go(route) }
-                .padding(horizontal = 16.dp, vertical = 14.dp)) {
-                Text(title, fontSize = 15.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                    color = if (selected) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurface)
+    // 横屏 / 宽屏侧边栏：与 Miuix 卡片一致，留出外边距并保留 16dp 圆角
+    Box(Modifier.width(SidebarTotalWidth).fillMaxHeight().padding(SidebarGap)) {
+        Card(Modifier.fillMaxSize()) {
+            Column(Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("mihomo", fontWeight = FontWeight.Bold, fontSize = 26.sp, color = MiuixTheme.colorScheme.primary,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 20.dp))
+                Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for ((route, title) in links) {
+                        val selected = navigator.current == route
+                        Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                            .background(if (selected) MiuixTheme.colorScheme.primary.copy(alpha = 0.12f) else androidx.compose.ui.graphics.Color.Transparent)
+                            .clickable(role = androidx.compose.ui.semantics.Role.Button) { navigator.go(route) }
+                            .padding(horizontal = 16.dp, vertical = 14.dp)) {
+                            Text(title, fontSize = 15.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                color = if (selected) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurface)
+                        }
+                    }
+                }
+                Text("本机 · 局域网 · Tailnet", fontSize = 12.sp, color = Tone.muted, modifier = Modifier.padding(12.dp))
             }
         }
-        Spacer(Modifier.weight(1f))
-        Text("本机 · 局域网 · Tailnet", fontSize = 12.sp, color = Tone.muted, modifier = Modifier.padding(12.dp))
     }
 }
 
