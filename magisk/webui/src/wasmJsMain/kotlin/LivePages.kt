@@ -1,28 +1,18 @@
 package mihomo
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.Image
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.toComposeImageBitmap
-import androidx.compose.ui.layout.ContentScale
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
-import kotlin.io.encoding.Base64
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.size
-import kotlin.math.roundToLong
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -38,42 +28,48 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.toComposeImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import io.github.suqi8.coui.kmp.basic.BasicComponent
+import io.github.suqi8.coui.kmp.basic.BasicComponentDefaults
+import io.github.suqi8.coui.kmp.basic.ButtonDefaults
+import io.github.suqi8.coui.kmp.basic.Card
+import io.github.suqi8.coui.kmp.basic.CardDefaults
+import io.github.suqi8.coui.kmp.basic.CardListGroup
+import io.github.suqi8.coui.kmp.basic.CircularProgressIndicator
+import io.github.suqi8.coui.kmp.basic.Icon
+import io.github.suqi8.coui.kmp.basic.Text
+import io.github.suqi8.coui.kmp.basic.TextButton
+import io.github.suqi8.coui.kmp.icon.COUIIcons
+import io.github.suqi8.coui.kmp.icon.extended.ChevronForward
+import io.github.suqi8.coui.kmp.icon.extended.Delete
+import io.github.suqi8.coui.kmp.icon.extended.Info
+import io.github.suqi8.coui.kmp.icon.extended.Link
+import io.github.suqi8.coui.kmp.icon.extended.Ok
+import io.github.suqi8.coui.kmp.icon.extended.Refresh
+import io.github.suqi8.coui.kmp.icon.extended.Tune
+import io.github.suqi8.coui.kmp.theme.COUITheme
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
-import top.yukonga.miuix.kmp.basic.BasicComponent
-import top.yukonga.miuix.kmp.basic.BasicComponentDefaults
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.CardDefaults
-import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
-import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.ChevronForward
-import top.yukonga.miuix.kmp.icon.extended.Delete
-import top.yukonga.miuix.kmp.icon.extended.Info
-import top.yukonga.miuix.kmp.icon.extended.Ok
-import top.yukonga.miuix.kmp.icon.extended.Report
-import top.yukonga.miuix.kmp.icon.extended.Link
-import top.yukonga.miuix.kmp.icon.extended.Notes
-import top.yukonga.miuix.kmp.icon.extended.Pause
-import top.yukonga.miuix.kmp.icon.extended.Play
-import top.yukonga.miuix.kmp.icon.extended.Refresh
-import top.yukonga.miuix.kmp.icon.extended.Settings
-import top.yukonga.miuix.kmp.icon.extended.Tune
-import top.yukonga.miuix.kmp.theme.MiuixTheme
+import kotlin.io.encoding.Base64
+import kotlin.math.roundToLong
 
 private val GROUP_TYPES = setOf("Selector", "URLTest", "Fallback", "Smart", "LoadBalance")
 private const val PROXY_CHUNK = 24
+private const val WEIGHT_CHUNK = 24
 
 /**
- * 代理：遵循 Miuix 卡片列表——每个策略组一张卡片（图标、类型、当前节点、延迟），
- * 点按展开节点列表（BasicComponent 行，与设置/设备页一致），点节点切换，点延迟单独测速；
+ * 代理：遵循 COUI 偏好列表——每个策略组一张偏好行卡片（图标、类型、当前节点、延迟），
+ * 点按展开节点列表（CardListGroup 节点块，每 24 个一张卡），点节点切换，点延迟单独测速；
  * 配置里 hidden: true 的组不显示。
  */
 @Composable
@@ -83,7 +79,7 @@ fun ProxiesPage(onBack: (() -> Unit)?) {
     val active = LocalPageActive.current
     LaunchedEffect(active) { if (active && state.stale) liveRead("读取代理组中…") { state.load() } }
     Page(title = "代理", navigationIcon = { if (onBack != null) BackIcon(onBack) }, actions = {
-        BarAction(MiuixIcons.Regular.Refresh, "刷新", enabled = liveIdle) { state.refresh() }
+        BarAction(COUIIcons.Refresh, "刷新", enabled = liveIdle) { state.refresh() }
     }) {
         banner(if (!liveIdle) liveActivity else "", BannerKind.Progress, "activity")
         banner(state.error.ifEmpty { state.feedback.error }, BannerKind.Error, "error")
@@ -93,21 +89,27 @@ fun ProxiesPage(onBack: (() -> Unit)?) {
             else -> ""
         }, BannerKind.Info, "snapshot")
         val groups = state.groups?.filter { !it.hidden }
-        if (groups != null && groups.isEmpty()) item(key = "empty") { EmptyState(MiuixIcons.Regular.Tune, "没有策略组，请先启动服务") }
+        if (groups != null && groups.isEmpty()) item(key = "empty") { EmptyState(COUIIcons.Tune, "没有策略组，请先启动服务") }
         for (group in groups.orEmpty()) {
             val open = group.key in expanded
             item(key = "group:${group.key}") {
-                Card(Modifier.padding(horizontal = 12.dp).padding(bottom = 12.dp).fillMaxWidth()) {
-                    ProxyGroupHeader(group, open) { expanded = if (open) expanded - group.key else expanded + group.key }
+                Card(Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp).fillMaxWidth()) {
+                    CardListGroup {
+                        item { ProxyGroupHeader(group, open) { expanded = if (open) expanded - group.key else expanded + group.key } }
+                    }
                 }
             }
             if (open) {
                 if (!group.selectable) item(key = "hint:${group.key}") { Caption("该组由内核自动选择，不能手动切换") }
-                // 节点可能有上百个：像规则页一样按块放进懒加载列表，展开时不用一次组合全部行
+                // 节点可能有上百个：每 24 个一张 CardListGroup 卡，放进懒加载列表，展开时不用一次组合全部行
                 val chunks = group.options.chunked(PROXY_CHUNK)
                 items(chunks.size, key = { "nodes:${group.key}:$it" }) { index ->
-                    Card(Modifier.padding(horizontal = 12.dp).padding(bottom = 12.dp).fillMaxWidth()) {
-                        for (name in chunks[index]) ProxyNodeRow(group, name)
+                    Card(Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp).fillMaxWidth()) {
+                        CardListGroup {
+                            for (name in chunks[index]) {
+                                item(key = name) { ProxyNodeRow(group, name) }
+                            }
+                        }
                     }
                 }
                 item(key = "actions:${group.key}") { ProxyGroupActions(group) }
@@ -119,24 +121,36 @@ fun ProxiesPage(onBack: (() -> Unit)?) {
 
 private val WEIGHT_RANKS = mapOf("MostUsed" to "常用", "OccasionalUsed" to "偶尔", "RarelyUsed" to "很少")
 
-/** Smart 组的节点权重：节点名、使用频率、权重值，底部权重条按组内最大值归一；行与设置页一致用 BasicComponent。 */
+/** Smart 组的节点权重：节点名、使用频率、权重值，底部权重条按组内最大值归一；偏好行放在 container4 内嵌卡里。 */
 @Composable
 private fun WeightsSheet() {
     val state = LiveProxies
-    var title by remember { mutableStateOf("") }
-    state.weightsOf?.let { title = "$it · Smart 权重" }
+    val title = state.weightsOf?.let { "$it · Smart 权重" }.orEmpty()
     Sheet(show = state.weightsOf != null, title = title, onDismissRequest = { state.hideWeights() }) {
         val list = state.weights
         Column(Modifier.fillMaxWidth().padding(bottom = 16.dp)) {
             when {
-                state.weightsError.isNotEmpty() -> EmptyState(MiuixIcons.Regular.Info, state.weightsError)
-                list == null -> Box(Modifier.fillMaxWidth().padding(vertical = 32.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-                list.isEmpty() -> EmptyState(MiuixIcons.Regular.Info, "暂无权重数据")
+                state.weightsError.isNotEmpty() -> EmptyState(COUIIcons.Info, state.weightsError)
+                list == null -> Box(Modifier.fillMaxWidth().padding(vertical = 32.dp), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator()
+                }
+                list.isEmpty() -> EmptyState(COUIIcons.Info, "暂无权重数据")
                 else -> {
                     val max = list.maxOf { it.weight }.takeIf { it > 0 } ?: 1.0
-                    Card(colors = CardDefaults.defaultColors(color = MiuixTheme.colorScheme.secondaryContainer), modifier = Modifier.fillMaxWidth()) {
-                        LazyColumn(Modifier.fillMaxWidth().heightIn(max = 480.dp)) {
-                            items(list, key = { it.name }) { w -> WeightRow(w, max) }
+                    LazyColumn(
+                        Modifier.fillMaxWidth().heightIn(max = 480.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        val chunks = list.chunked(WEIGHT_CHUNK)
+                        items(chunks.size, key = { "weights:$it" }) { index ->
+                            Card(
+                                Modifier.fillMaxWidth(),
+                                colors = CardDefaults.defaultColors(color = COUITheme.colorScheme.container4),
+                            ) {
+                                CardListGroup {
+                                    for (w in chunks[index]) item(key = w.name) { WeightRow(w, max) }
+                                }
+                            }
                         }
                     }
                 }
@@ -152,11 +166,12 @@ private fun WeightRow(w: LiveWeight, max: Double) {
         title = w.name,
         summary = "使用频率：" + (WEIGHT_RANKS[w.rank] ?: w.rank.ifEmpty { "-" }),
         endActions = {
-            Text(formatWeight(w.weight), fontSize = 14.sp, fontWeight = FontWeight.Medium, color = MiuixTheme.colorScheme.onSurface)
+            Text(formatWeight(w.weight), style = COUITheme.textStyles.bodyM, fontWeight = FontWeight.Medium,
+                color = COUITheme.colorScheme.labelPrimary)
         },
         bottomAction = {
-            Box(Modifier.fillMaxWidth().height(6.dp).clip(CircleShape).background(MiuixTheme.colorScheme.surfaceContainerHighest)) {
-                Box(Modifier.fillMaxWidth(fraction).height(6.dp).clip(CircleShape).background(MiuixTheme.colorScheme.primary))
+            Box(Modifier.fillMaxWidth().height(6.dp).clip(CircleShape).background(COUITheme.colorScheme.container12)) {
+                Box(Modifier.fillMaxWidth(fraction).height(6.dp).clip(CircleShape).background(COUITheme.colorScheme.primary))
             }
         },
     )
@@ -196,14 +211,15 @@ private fun DelayText(name: String) {
     val delay = state.delays[name]
     val testing = name in state.testing
     Box(
-        Modifier.heightIn(min = 36.dp).defaultMinSize(minWidth = 60.dp)
+        Modifier.heightIn(min = 36.dp).widthIn(min = 60.dp)
             .clip(RoundedCornerShape(8.dp))
-            .clickable(enabled = !testing) { state.testNode(name) }
+            .clickable(enabled = !testing, role = Role.Button, onClickLabel = "测速 $name") { state.testNode(name) }
             .padding(horizontal = 8.dp),
         contentAlignment = Alignment.Center,
     ) {
         if (testing) CircularProgressIndicator(size = 14.dp, strokeWidth = 1.5.dp)
-        else Text(delayText(delay), fontSize = 14.sp, fontWeight = FontWeight.Medium, color = delayColor(delay), maxLines = 1, softWrap = false)
+        else Text(delayText(delay), style = COUITheme.textStyles.bodyM, fontWeight = FontWeight.Medium,
+            color = delayColor(delay), maxLines = 1, softWrap = false)
     }
 }
 
@@ -212,14 +228,14 @@ private fun ProxyGroupHeader(group: LiveProxyGroup, open: Boolean, onToggle: () 
     BasicComponent(
         title = group.name,
         summary = listOf(groupLabel(group.type), group.selected.ifEmpty { "未选择" }).joinToString(" · "),
-        startAction = { Box(Modifier.padding(end = 12.dp)) { GroupIcon(group.icon, group.name, 36.dp) } },
+        startAction = { GroupIcon(group.icon, group.name, 36.dp) },
         endActions = {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (group.selected.isNotEmpty()) DelayText(group.selected)
                 Icon(
-                    MiuixIcons.Regular.ChevronForward,
+                    COUIIcons.ChevronForward,
                     contentDescription = if (open) "收起 ${group.name}" else "展开 ${group.name}",
-                    tint = Tone.muted,
+                    tint = COUITheme.colorScheme.labelSecondaryVariant,
                     modifier = Modifier.padding(start = 2.dp).size(20.dp).rotate(if (open) -90f else 90f),
                 )
             }
@@ -239,47 +255,39 @@ private fun ProxyNodeRow(group: LiveProxyGroup, name: String) {
         else -> node.type + if (node.udp) " · UDP" else ""
     }
     val canSelect = group.selectable && state.writable && !selected
+    val colors = COUITheme.colorScheme
     BasicComponent(
         title = name,
-        titleColor = BasicComponentDefaults.titleColor(
-            color = if (selected) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurface,
-        ),
+        titleColor = BasicComponentDefaults.titleColor(color = if (selected) colors.primaryText else colors.labelPrimary),
         summary = subtitle.ifEmpty { null },
-        startAction = { Box(Modifier.padding(end = 12.dp)) { GroupIcon(node?.icon.orEmpty(), name, 32.dp) } },
+        startAction = { GroupIcon(node?.icon.orEmpty(), name, 32.dp) },
         endActions = {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 DelayText(name)
                 if (selected) Icon(
-                    MiuixIcons.Regular.Ok,
+                    COUIIcons.Ok,
                     contentDescription = "当前节点",
-                    tint = MiuixTheme.colorScheme.primary,
+                    tint = colors.primaryText,
                     modifier = Modifier.padding(start = 2.dp).size(20.dp),
                 )
             }
         },
+        selected = selected,
         onClick = if (canSelect) ({ state.select(group, name) }) else null,
     )
 }
 
-/** 展开后的组操作：圆角卡片外的文字按钮行，与首页「停止 / 重启 / 切换节点」一致。 */
+/** 展开后的组操作：卡片外的次/主胶囊按钮行。 */
 @Composable
 private fun ProxyGroupActions(group: LiveProxyGroup) {
     val state = LiveProxies
     val testing = group.key in state.testing
     Row(
-        Modifier.padding(horizontal = 12.dp).padding(bottom = 12.dp).fillMaxWidth(),
+        Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp).fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        TextButton(
-            text = if (testing) "测速中…" else "组测速",
-            onClick = { state.test(group) },
-            enabled = !testing,
-            modifier = Modifier.weight(1f),
-            colors = ButtonDefaults.textButtonColorsPrimary(),
-        )
-        if (group.type == "Smart") {
-            TextButton(text = "权重", onClick = { state.showWeights(group) }, modifier = Modifier.weight(1f))
-        }
+        ActionButton(if (testing) "测速中…" else "组测速", primary = true, enabled = !testing) { state.test(group) }
+        if (group.type == "Smart") ActionButton("权重") { state.showWeights(group) }
     }
 }
 
@@ -319,11 +327,12 @@ private fun iconInitial(name: String): String =
 
 /** 策略组 / 节点图标：经 bridge 下载并缓存；没有或加载失败时显示名称首字（策略组编辑列表也用）。 */
 @Composable
-internal fun GroupIcon(url: String, name: String, size: androidx.compose.ui.unit.Dp = 36.dp) {
+internal fun GroupIcon(url: String, name: String, size: Dp = 36.dp) {
     val modifier = Modifier.size(size).clip(RoundedCornerShape(8.dp))
+    val colors = COUITheme.colorScheme
     if (url.isEmpty()) {
-        Box(modifier.background(MiuixTheme.colorScheme.secondaryContainer), contentAlignment = Alignment.Center) {
-            Text(iconInitial(name), color = MiuixTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+        Box(modifier.background(colors.containerThemeHalftone), contentAlignment = Alignment.Center) {
+            Text(iconInitial(name), color = colors.primaryText, fontWeight = FontWeight.Bold)
         }
         return
     }
@@ -350,8 +359,8 @@ internal fun GroupIcon(url: String, name: String, size: androidx.compose.ui.unit
     if (bitmap != null) {
         Image(bitmap, name, modifier, contentScale = ContentScale.Fit)
     } else {
-        Box(modifier.background(MiuixTheme.colorScheme.secondaryContainer), contentAlignment = Alignment.Center) {
-            Text(iconInitial(name), color = MiuixTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+        Box(modifier.background(colors.containerThemeHalftone), contentAlignment = Alignment.Center) {
+            Text(iconInitial(name), color = colors.primaryText, fontWeight = FontWeight.Bold)
         }
     }
 }
@@ -386,13 +395,13 @@ fun ConnectionsPage(onBack: () -> Unit) {
         subtitle = state.total?.let { "共 $it 个 · 上传 ${formatBytes(state.upload)} 下载 ${formatBytes(state.download)}" } ?: "",
         navigationIcon = { BackIcon(onBack) },
         actions = {
-            BarAction(MiuixIcons.Regular.Refresh, "刷新连接", enabled = liveIdle) { state.refresh() }
-            BarAction(MiuixIcons.Regular.Delete, "断开全部", enabled = state.writable && connections.isNotEmpty()) { confirmAll = true }
+            BarAction(COUIIcons.Refresh, "刷新连接", enabled = liveIdle) { state.refresh() }
+            BarAction(COUIIcons.Delete, "断开全部", enabled = state.writable && connections.isNotEmpty()) { confirmAll = true }
         },
     ) {
         item(key = "search") {
-            Box(Modifier.padding(horizontal = 12.dp).padding(bottom = 12.dp)) {
-                InputField("搜索域名、节点或应用", query) { query = it }
+            Box(Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
+                InputField("搜索域名、节点或应用", query, search = true) { query = it }
             }
         }
         banner(state.error.ifEmpty { state.feedback.error }, BannerKind.Error, "error")
@@ -402,16 +411,23 @@ fun ConnectionsPage(onBack: () -> Unit) {
             state.stale -> "快照已过期 · 请刷新后操作"
             else -> ""
         }, BannerKind.Info, "snapshot")
-        if (state.connections != null && filtered.isEmpty()) item(key = "empty") { EmptyState(MiuixIcons.Regular.Link, "没有连接") }
+        if (state.connections != null && filtered.isEmpty()) item(key = "empty") { EmptyState(COUIIcons.Link, "没有连接") }
         items(filtered, key = { "connection:${it.key}" }) { connection ->
-            Card(Modifier.padding(horizontal = 12.dp).padding(bottom = 12.dp).fillMaxWidth()) {
-                val value = connection.value
-                BasicComponent(
-                    title = connectionTitle(value),
-                    summary = listOf(connectionProcess(value), connectionChain(value)).filter { it.isNotEmpty() }.joinToString(" · "),
-                    onClick = { detail = connection; detailVisible = true },
-                    endActions = { Text("" + formatBytes(value.string("download").toDoubleOrNull()), fontSize = 12.sp, color = Tone.muted) },
-                )
+            Card(Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp).fillMaxWidth()) {
+                CardListGroup {
+                    item {
+                        val value = connection.value
+                        BasicComponent(
+                            title = connectionTitle(value),
+                            summary = listOf(connectionProcess(value), connectionChain(value)).filter { it.isNotEmpty() }.joinToString(" · "),
+                            onClick = { detail = connection; detailVisible = true },
+                            endActions = {
+                                Text(formatBytes(value.string("download").toDoubleOrNull()), style = COUITheme.textStyles.bodyS,
+                                    color = Tone.muted, maxLines = 1)
+                            },
+                        )
+                    }
+                }
             }
         }
     }
@@ -422,21 +438,32 @@ fun ConnectionsPage(onBack: () -> Unit) {
         if (shown != null) {
             val value = shown.value
             val metadata = value["metadata"] as? JsonObject
-            Column(Modifier.fillMaxWidth().padding(bottom = 16.dp)) {
-                Card(colors = CardDefaults.defaultColors(color = MiuixTheme.colorScheme.secondaryContainer)) {
-                    for ((label, text) in listOf(
-                        "目标" to connectionTitle(value),
-                        "链路" to connectionChain(value),
-                        "规则" to listOf(value.string("rule"), value.string("rulePayload")).filter { it.isNotEmpty() }.joinToString(" · "),
-                        "应用" to connectionProcess(value),
-                        "来源" to listOf(metadata?.string("sourceIP").orEmpty(), metadata?.string("sourcePort").orEmpty())
-                            .filter { it.isNotEmpty() }.joinToString(":"),
-                        "流量" to "上传 ${formatBytes(value.string("upload").toDoubleOrNull())}  下载 ${formatBytes(value.string("download").toDoubleOrNull())}",
-                    )) if (text.isNotEmpty()) InfoRow(label, text)
+            val rows = listOf(
+                "目标" to connectionTitle(value),
+                "链路" to connectionChain(value),
+                "规则" to listOf(value.string("rule"), value.string("rulePayload")).filter { it.isNotEmpty() }.joinToString(" · "),
+                "应用" to connectionProcess(value),
+                "来源" to listOf(metadata?.string("sourceIP").orEmpty(), metadata?.string("sourcePort").orEmpty())
+                    .filter { it.isNotEmpty() }.joinToString(":"),
+                "流量" to "上传 ${formatBytes(value.string("upload").toDoubleOrNull())}  下载 ${formatBytes(value.string("download").toDoubleOrNull())}",
+            )
+            Column(Modifier.fillMaxWidth().padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Card(Modifier.fillMaxWidth(), colors = CardDefaults.defaultColors(color = COUITheme.colorScheme.container4)) {
+                    CardListGroup {
+                        for ((label, text) in rows) {
+                            if (text.isNotEmpty()) item(key = label) {
+                                BasicComponent(title = label, summary = text)
+                            }
+                        }
+                    }
                 }
-                Spacer(Modifier.height(12.dp))
-                TextButton("断开此连接", onClick = { detailVisible = false; state.close(value.string("id")) }, enabled = state.writable && value.string("id").isNotBlank(),
-                    modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.textButtonColors(textColor = MiuixTheme.colorScheme.error))
+                TextButton(
+                    text = "断开此连接",
+                    onClick = { detailVisible = false; state.close(value.string("id")) },
+                    enabled = state.writable && value.string("id").isNotBlank(),
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.textButtonColors(textColor = COUITheme.colorScheme.error),
+                )
             }
         }
     }

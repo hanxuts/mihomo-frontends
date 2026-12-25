@@ -6,8 +6,6 @@ package mihomo
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.runtime.Composable
@@ -18,7 +16,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import io.github.suqi8.coui.kmp.basic.CardListGroup
+import io.github.suqi8.coui.kmp.basic.Text
+import io.github.suqi8.coui.kmp.icon.COUIIcons
+import io.github.suqi8.coui.kmp.icon.extended.Refresh
+import io.github.suqi8.coui.kmp.layout.DialogButtonBar
+import io.github.suqi8.coui.kmp.layout.DialogButtonBarAction
+import io.github.suqi8.coui.kmp.preference.PreferenceCategory
+import io.github.suqi8.coui.kmp.theme.COUITheme
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -31,12 +36,6 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Refresh
-import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 internal data class WebUiSettings(
     val enabled: Boolean = false,
@@ -330,7 +329,7 @@ fun WebUiPage(onBack: () -> Unit, onNavigate: (String) -> Unit) {
     // 开关在保存期间仍可操作；端口、密码等弹窗类操作等保存完成
     val quiet = idle && state.pending == 0
     Page(title = "网页管理", navigationIcon = { BackIcon(onBack) }, actions = {
-        BarAction(MiuixIcons.Regular.Refresh, "重新读取", enabled = idle) { state.load() }
+        BarAction(COUIIcons.Refresh, "重新读取", enabled = idle) { state.load() }
     }) {
         banner(state.busy.ifEmpty { if (state.pending > 0) "保存中…" else "" }, BannerKind.Progress, "busy")
         banner(state.error, BannerKind.Error, "error")
@@ -343,63 +342,99 @@ fun WebUiPage(onBack: () -> Unit, onNavigate: (String) -> Unit) {
         }
         if (state.remote) {
             group("当前会话", "session") {
-                InfoRow("访问方式", when (state.via) { "tailscale" -> "Tailnet"; "lan" -> "局域网"; "local" -> "本机"; else -> state.via })
-                if (state.login.isNotEmpty()) InfoRow("Tailscale 账号", state.login)
+                CardListGroup {
+                    item { InfoRow("访问方式", when (state.via) { "tailscale" -> "Tailnet"; "lan" -> "局域网"; "local" -> "本机"; else -> state.via }) }
+                    if (state.login.isNotEmpty()) item { InfoRow("Tailscale 账号", state.login) }
+                }
                 ButtonRow(Modifier.padding(top = 4.dp)) { ActionButton("退出登录") { state.logout() } }
             }
         }
-        group(null, "main") {
-            SwitchRow("启用网页管理", current.enabled, "在电脑或其它手机的浏览器里管理模块，功能与这里相同", enabled = idle) {
-                if (!it && state.remote) confirmDisable = true else state.setEnabled(it)
+        group("服务", "main") {
+            CardListGroup {
+                item {
+                    SwitchRow("启用网页管理", current.enabled, "在电脑或其它手机的浏览器里管理模块，功能与这里相同", enabled = idle) {
+                        if (!it && state.remote) confirmDisable = true else state.setEnabled(it)
+                    }
+                }
+                item {
+                    InfoRow("服务状态", when {
+                        state.pending > 0 && current.enabled != state.running -> if (current.enabled) "启动中…" else "停止中…"
+                        // 只开增强功能时服务也在运行，但不监听网页端口
+                        !current.enabled -> "未启用"
+                        state.running -> "运行中"
+                        else -> "未运行"
+                    }, valueColor = if (state.running && current.enabled) Tone.success else Tone.muted)
+                }
+                item {
+                    ArrowRow("端口", "改动后服务会重启", value = current.port.toString(), enabled = quiet) { editPort = true }
+                }
             }
-            InfoRow("服务状态", when {
-                state.pending > 0 && current.enabled != state.running -> if (current.enabled) "启动中…" else "停止中…"
-                // 只开增强功能时服务也在运行，但不监听网页端口
-                !current.enabled -> "未启用"
-                state.running -> "运行中"
-                else -> "未运行"
-            }, valueColor = if (state.running && current.enabled) Tone.success else Tone.muted)
-            ArrowRow("端口", "改动后服务会重启", value = current.port.toString(), enabled = quiet) { editPort = true }
         }
         group("登录", "login") {
-            ArrowRow("登录密码", "至少 6 个字符；修改后所有已登录的浏览器需要重新登录",
-                value = if (current.hasPassword) "已设置" else "未设置", enabled = quiet) { editPassword = true }
-            if (current.hasPassword) ArrowRow("清除密码", "清除后本机与局域网免密访问；Tailnet 只能用账号免密访问", enabled = quiet) { clearPassword = true }
-            SwitchRow("本机和局域网访问需要密码", current.requirePassword && current.hasPassword,
-                if (!current.hasPassword) "设置密码后才能开启"
-                else if (current.enhanced) "关闭后本机应用和同一网络里的设备都能直接管理，但其它设备不能再用增强功能"
-                else "关闭后本机应用和同一网络里的设备都能直接管理", enabled = idle && current.hasPassword) {
-                state.set("require_password", JsonPrimitive(it))
+            CardListGroup {
+                item {
+                    ArrowRow("登录密码", "至少 6 个字符；修改后所有已登录的浏览器需要重新登录",
+                        value = if (current.hasPassword) "已设置" else "未设置", enabled = quiet) { editPassword = true }
+                }
+                if (current.hasPassword) item {
+                    ArrowRow("清除密码", "清除后本机与局域网免密访问；Tailnet 只能用账号免密访问", enabled = quiet) { clearPassword = true }
+                }
+                item {
+                    SwitchRow("本机和局域网访问需要密码", current.requirePassword && current.hasPassword,
+                        if (!current.hasPassword) "设置密码后才能开启"
+                        else if (current.enhanced) "关闭后本机应用和同一网络里的设备都能直接管理，但其它设备不能再用增强功能"
+                        else "关闭后本机应用和同一网络里的设备都能直接管理", enabled = idle && current.hasPassword) {
+                        state.set("require_password", JsonPrimitive(it))
+                    }
+                }
+                item {
+                    ArrowRow("登录有效期", "超过后需要重新输入密码", value = "${current.sessionHours} 小时", enabled = quiet) { editHours = true }
+                }
             }
-            ArrowRow("登录有效期", "超过后需要重新输入密码", value = "${current.sessionHours} 小时", enabled = quiet) { editHours = true }
         }
         group("增强功能", "enhanced") {
-            SwitchRow("启用增强功能", current.enhanced,
-                when {
-                    !state.sessionLoaded -> "正在确认访问方式"
-                    state.remote -> "只能在手机的模块管理器 WebUI 中开启或关闭"
-                    else -> "短信、电量、热点、终端；不依赖网页管理，在管理器里直接使用无需密码"
-                }, enabled = quiet && state.sessionLoaded && !state.remote) {
-                if (it) confirmEnhanced = true else state.setEnhanced(json("enabled" to false))
+            CardListGroup {
+                item {
+                    SwitchRow("启用增强功能", current.enhanced,
+                        when {
+                            !state.sessionLoaded -> "正在确认访问方式"
+                            state.remote -> "只能在手机的模块管理器 WebUI 中开启或关闭"
+                            else -> "短信、电量、热点、终端；不依赖网页管理，在管理器里直接使用无需密码"
+                        }, enabled = quiet && state.sessionLoaded && !state.remote) {
+                        if (it) confirmEnhanced = true else state.setEnhanced(json("enabled" to false))
+                    }
+                }
             }
             if (current.publicAccess) Caption("当前允许公网来源访问。强烈建议仅在局域网或 Tailscale 开启增强功能；终端和屏幕控制拥有本机管理权限。", Tone.warning)
             if (current.enhanced) {
                 if (!(current.enabled && current.hasPassword && current.requirePassword)) {
                     Caption("其它设备的浏览器要用增强功能，需开启网页管理、设置登录密码并要求密码访问；在管理器里不受影响。")
                 }
-                ArrowRow("操作密码", if (current.operationPassword) "仅用于其它设备的浏览器，解锁后 15 分钟失效；管理器里不需要" else "其它设备未设置时使用已验证的主 WebUI 会话；管理器里不需要",
-                    value = if (current.operationPassword) "独立密码" else "使用主密码", enabled = quiet && state.sessionLoaded && !state.remote) { editOperationPassword = true }
-                if (current.operationPassword) ArrowRow("清除操作密码", "仍然必须通过主 WebUI 密码登录", enabled = quiet && state.sessionLoaded && !state.remote) { clearOperationPassword = true }
-                ArrowRow("打开设备控制", "查看设备信息、短信与终端") { onNavigate("enhanced") }
+                CardListGroup {
+                    item {
+                        ArrowRow("操作密码", if (current.operationPassword) "仅用于其它设备的浏览器，解锁后 15 分钟失效；管理器里不需要" else "其它设备未设置时使用已验证的主 WebUI 会话；管理器里不需要",
+                            value = if (current.operationPassword) "独立密码" else "使用主密码", enabled = quiet && state.sessionLoaded && !state.remote) { editOperationPassword = true }
+                    }
+                    if (current.operationPassword) item {
+                        ArrowRow("清除操作密码", "仍然必须通过主 WebUI 密码登录", enabled = quiet && state.sessionLoaded && !state.remote) { clearOperationPassword = true }
+                    }
+                    item {
+                        ArrowRow("打开设备控制", "查看设备信息、短信与终端") { onNavigate("enhanced") }
+                    }
+                }
             }
         }
         group("局域网", "lan") {
-            SwitchRow("允许局域网访问", current.lan, "关闭时只监听本机 127.0.0.1", enabled = idle) {
-                state.set("lan", JsonPrimitive(it), if (it) "已允许局域网访问" else "已关闭局域网访问")
-            }
-            if (current.lan) {
-                ArrowRow("允许的网段", "来源地址不在这些网段内时拒绝访问",
-                    value = if (current.allowCidrs.isEmpty()) "所有私网地址" else current.allowCidrs.joinToString("、"), enabled = quiet) { editCidrs = true }
+            CardListGroup {
+                item {
+                    SwitchRow("允许局域网访问", current.lan, "关闭时只监听本机 127.0.0.1", enabled = idle) {
+                        state.set("lan", JsonPrimitive(it), if (it) "已允许局域网访问" else "已关闭局域网访问")
+                    }
+                }
+                if (current.lan) item {
+                    ArrowRow("允许的网段", "来源地址不在这些网段内时拒绝访问",
+                        value = if (current.allowCidrs.isEmpty()) "所有私网地址" else current.allowCidrs.joinToString("、"), enabled = quiet) { editCidrs = true }
+                }
             }
         }
         if (current.lan && current.enabled) {
@@ -408,11 +443,11 @@ fun WebUiPage(onBack: () -> Unit, onNavigate: (String) -> Unit) {
                     .map { (iface, addr) -> iface to "http://${if (':' in addr) "[$addr]" else addr}:${current.port}/" }
                 if (links.isNotEmpty()) {
                     Column(Modifier.padding(bottom = 12.dp)) {
-                        SmallTitleText("访问地址")
+                        PreferenceCategory(title = "访问地址")
                         SelectionContainer {
                             Column(Modifier.padding(horizontal = 28.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 for ((iface, link) in links) {
-                                    Text("$link  ($iface)", fontSize = 13.sp, color = MiuixTheme.colorScheme.primary)
+                                    Text("$link  ($iface)", style = COUITheme.textStyles.bodyS, color = COUITheme.colorScheme.primary)
                                 }
                             }
                         }
@@ -425,22 +460,32 @@ fun WebUiPage(onBack: () -> Unit, onNavigate: (String) -> Unit) {
             if (ts.error.isNotEmpty()) Caption(ts.error, Tone.warning)
             val published = ts.entries.firstOrNull { it.webui }
             val target = published ?: ts.entries.firstOrNull { it.loggedIn } ?: ts.entries.firstOrNull()
-            SwitchRow("允许 Tailnet 访问", current.tailscale && published != null,
-                if (target == null) "需要先添加 Tailscale 出站" else "经 ${target.name} 发布到本机的 Tailnet 地址，会重启内核",
-                enabled = tailscaleIdle && ts.error.isEmpty() && target != null) { state.setTailscale(it, target?.name) }
-            if (target == null) {
-                ArrowRow("添加 Tailscale", enabled = tailscaleIdle) { onNavigate("tailscale") }
-            } else if (current.tailscale) {
-                val host = target.fields.firstOrNull { it.id == "hostname" }?.let { fieldText(it.value) }.orEmpty()
-                if (host.isNotEmpty()) InfoRow("访问地址", "http://$host/")
-                if (!target.loggedIn) Caption("${target.name} 还没有登录 Tailscale，登录后才能从 Tailnet 访问", Tone.warning)
-                SwitchRow("Tailnet 账号免密", current.tailscaleNoPassword,
-                    "按 Tailscale 身份直接登录；带标签的设备（tagged）没有账号身份，仍需要密码", enabled = tailscaleIdle) {
-                    state.set("tailscale_no_password", JsonPrimitive(it))
+            val host = target?.fields?.firstOrNull { it.id == "hostname" }?.let { fieldText(it.value) }.orEmpty()
+            CardListGroup {
+                item {
+                    SwitchRow("允许 Tailnet 访问", current.tailscale && published != null,
+                        if (target == null) "需要先添加 Tailscale 出站" else "经 ${target.name} 发布到本机的 Tailnet 地址，会重启内核",
+                        enabled = tailscaleIdle && ts.error.isEmpty() && target != null) { state.setTailscale(it, target?.name) }
                 }
-                ArrowRow("允许的账号", "只允许这些 Tailscale 登录名访问",
-                    value = if (current.tailscaleUsers.isEmpty()) "Tailnet 里的所有账号" else current.tailscaleUsers.joinToString("、"),
-                    enabled = tailscaleIdle) { editUsers = true }
+                if (target == null) {
+                    item { ArrowRow("添加 Tailscale", enabled = tailscaleIdle) { onNavigate("tailscale") } }
+                } else if (current.tailscale) {
+                    if (host.isNotEmpty()) item { InfoRow("访问地址", "http://$host/") }
+                    item {
+                        SwitchRow("Tailnet 账号免密", current.tailscaleNoPassword,
+                            "按 Tailscale 身份直接登录；带标签的设备（tagged）没有账号身份，仍需要密码", enabled = tailscaleIdle) {
+                            state.set("tailscale_no_password", JsonPrimitive(it))
+                        }
+                    }
+                    item {
+                        ArrowRow("允许的账号", "只允许这些 Tailscale 登录名访问",
+                            value = if (current.tailscaleUsers.isEmpty()) "Tailnet 里的所有账号" else current.tailscaleUsers.joinToString("、"),
+                            enabled = tailscaleIdle) { editUsers = true }
+                    }
+                }
+            }
+            if (target != null && current.tailscale && !target.loggedIn) {
+                Caption("${target.name} 还没有登录 Tailscale，登录后才能从 Tailnet 访问", Tone.warning)
             }
         }
         item(key = "note") {
@@ -524,31 +569,28 @@ fun WebUiPage(onBack: () -> Unit, onNavigate: (String) -> Unit) {
 }
 
 @Composable
-private fun SmallTitleText(text: String) {
-    top.yukonga.miuix.kmp.basic.SmallTitle(text)
-}
-
-@Composable
 internal fun PasswordDialog(show: Boolean, title: String = "设置登录密码", onDismiss: () -> Unit, onSave: (String) -> Unit) {
     var first by remember(show) { mutableStateOf("") }
     var second by remember(show) { mutableStateOf("") }
     var error by remember(show) { mutableStateOf("") }
-    Dialog(show = show, title = title, summary = "6–256 个字符", onDismissRequest = onDismiss) {
+    val submit = {
+        error = when {
+            first.length !in 6..256 -> "密码须为 6–256 个字符"
+            first != second -> "两次输入不一致"
+            else -> { onSave(first); "" }
+        }
+    }
+    Dialog(show = show, title = title, summary = "6–256 个字符", onDismissRequest = onDismiss, body = {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             PasswordField("新密码", first) { first = it; error = "" }
             PasswordField("再输入一次", second) { second = it; error = "" }
-            if (error.isNotEmpty()) Text(error, fontSize = 13.sp, color = Tone.danger)
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                TextButton(text = "取消", onClick = onDismiss, modifier = Modifier.weight(1f))
-                TextButton(text = "保存", modifier = Modifier.weight(1f), colors = ButtonDefaults.textButtonColorsPrimary(), onClick = {
-                    error = when {
-                        first.length !in 6..256 -> "密码须为 6–256 个字符"
-                        first != second -> "两次输入不一致"
-                        else -> { onSave(first); "" }
-                    }
-                })
-            }
+            if (error.isNotEmpty()) Text(error, style = COUITheme.textStyles.bodyS, color = Tone.danger)
         }
+    }) {
+        DialogButtonBar(
+            negative = DialogButtonBarAction(text = "取消", onClick = onDismiss),
+            positive = DialogButtonBarAction(text = "保存", onClick = submit),
+        )
     }
 }
 

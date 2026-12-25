@@ -4,7 +4,6 @@ package mihomo
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.items
@@ -19,16 +18,17 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import io.github.suqi8.coui.kmp.basic.Card
+import io.github.suqi8.coui.kmp.basic.CardListGroup
+import io.github.suqi8.coui.kmp.basic.Text
+import io.github.suqi8.coui.kmp.icon.COUIIcons
+import io.github.suqi8.coui.kmp.icon.extended.Refresh
+import io.github.suqi8.coui.kmp.layout.DialogButtonBar
+import io.github.suqi8.coui.kmp.layout.DialogButtonBarAction
+import io.github.suqi8.coui.kmp.theme.COUITheme
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Refresh
 
 @JsFun("(value) => { const date = new Date(Number(value)); return Number.isFinite(date.getTime()) ? date.toLocaleString() : value; }")
 private external fun messageTime(value: String): String
@@ -56,6 +56,8 @@ fun EnhancedPage(onBack: () -> Unit, onNavigate: (String) -> Unit) {
     var confirmEnable by remember { mutableStateOf(false) }
     val unlocked = session?.boolean("unlocked") == true
     val idle = busy.isEmpty()
+    // 惰性列表结构由消息列表决定；在页面根组合读取，清空显示时才能稳定重建 LazyColumn 的条目。
+    val shownMessages = messages
 
     fun operate(action: String, label: String, payload: JsonObject = json(), accept: (JsonObject) -> Unit = {}) {
         if (busy.isNotEmpty()) return
@@ -95,7 +97,7 @@ fun EnhancedPage(onBack: () -> Unit, onNavigate: (String) -> Unit) {
         }
     }
     Page(title = "设备控制", navigationIcon = { BackIcon(onBack) }, actions = {
-        BarAction(MiuixIcons.Regular.Refresh, "刷新增强状态", enabled = idle) { operate("status", "读取增强状态…") { session = it } }
+        BarAction(COUIIcons.Refresh, "刷新增强状态", enabled = idle) { operate("status", "读取增强状态…") { session = it } }
     }) {
         banner(busy, BannerKind.Progress, "busy")
         banner(error, BannerKind.Error, "error")
@@ -112,7 +114,11 @@ fun EnhancedPage(onBack: () -> Unit, onNavigate: (String) -> Unit) {
                 } else {
                     Caption("请在手机上的模块管理器里开启增强功能。")
                 }
-                ArrowRow("网页管理设置", "其它设备的浏览器使用增强功能需要开启网页管理并设置密码") { onNavigate("webui") }
+                CardListGroup {
+                    item {
+                        ArrowRow("网页管理设置", "其它设备的浏览器使用增强功能需要开启网页管理并设置密码") { onNavigate("webui") }
+                    }
+                }
             }
             return@Page
         }
@@ -152,9 +158,11 @@ fun EnhancedPage(onBack: () -> Unit, onNavigate: (String) -> Unit) {
         }
         group("电量", "battery") {
             battery?.let { value ->
-                InfoRow("剩余电量", value.string("percent") + "%", valueColor = Tone.success)
-                InfoRow("电源", if (value.boolean("powered")) "已接通电源" else "使用电池")
-                if (value.containsKey("temperature")) InfoRow("电池温度", value.string("temperature") + " °C")
+                CardListGroup {
+                    item { InfoRow("剩余电量", value.string("percent") + "%", valueColor = Tone.success) }
+                    item { InfoRow("电源", if (value.boolean("powered")) "已接通电源" else "使用电池") }
+                    if (value.containsKey("temperature")) item { InfoRow("电池温度", value.string("temperature") + " °C") }
+                }
             }
             ButtonRow { ActionButton("读取电量", enabled = idle) { operate("battery", "读取电量…") { battery = it } } }
         }
@@ -162,43 +170,63 @@ fun EnhancedPage(onBack: () -> Unit, onNavigate: (String) -> Unit) {
             Caption("仅按需读取最近 20 条，不发送或修改短信。短信可能含验证码，请妥善保管操作密码。")
             ButtonRow {
                 ActionButton("读取最近短信", enabled = idle) { operate("sms", "读取短信…", json("limit" to 20)) { messages = it.objects("messages") } }
-                if (messages != null) ActionButton("清除显示") { messages = null }
+                if (shownMessages != null) ActionButton("清除显示") { messages = null }
             }
-            if (messages?.isEmpty() == true) Caption("暂无短信")
+            if (shownMessages?.isEmpty() == true) Caption("暂无短信")
         }
-        items(messages.orEmpty(), key = { "sms:" + it.string("id") }) { message ->
-            Card(Modifier.padding(horizontal = 12.dp).padding(bottom = 12.dp).fillMaxWidth()) {
-                InfoRow(message.string("address"), if (message.string("type") == "1") "收到" else "发出", messageTime(message.string("date")))
+        items(shownMessages.orEmpty(), key = { "sms:" + it.string("id") }) { message ->
+            Card(Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp).fillMaxWidth()) {
+                CardListGroup {
+                    item {
+                        InfoRow(message.string("address"), if (message.string("type") == "1") "收到" else "发出", messageTime(message.string("date")))
+                    }
+                }
                 SelectionContainer { Caption(message.string("body")) }
             }
         }
         group("热点", "hotspot") {
             val status = hotspot
             val config = status?.get("config") as? JsonObject
-            InfoRow("热点状态", when (status?.get("enabled")?.toString()) { "true" -> "开启"; "false" -> "关闭"; else -> "未读取" })
-            status?.get("tethered")?.let { InfoRow("系统网络共享", if (it.toString() == "true") "已启用" else "未启用") }
-            if (config != null) {
-                // 系统保存的热点配置（与系统设置里看到的一致）
-                InfoRow("名称", config.string("ssid").ifEmpty { "-" })
-                val secret = config.string("password")
-                val security = config.int("security")
-                if (security != 0) InfoRow("密码", if (secret.isEmpty()) "-" else if (showHotspotPassword) secret else "••••••••",
-                    if (secret.isEmpty()) null else "点按${if (showHotspotPassword) "隐藏" else "显示"}") { showHotspotPassword = !showHotspotPassword }
-                InfoRow("加密", hotspotSecurityName(security))
-                InfoRow("频段", hotspotBandName(config.int("band")), if (config.boolean("hidden")) "隐藏网络" else null)
-                if (config.int("max_clients") > 0) InfoRow("最多连接", "${config.int("max_clients")} 台")
+            CardListGroup {
+                item {
+                    InfoRow("热点状态", when (status?.get("enabled")?.toString()) { "true" -> "开启"; "false" -> "关闭"; else -> "未读取" })
+                }
+                status?.get("tethered")?.let { tethered ->
+                    item { InfoRow("系统网络共享", if (tethered.toString() == "true") "已启用" else "未启用") }
+                }
+                if (config != null) {
+                    // 系统保存的热点配置（与系统设置里看到的一致）
+                    item { InfoRow("名称", config.string("ssid").ifEmpty { "-" }) }
+                    val secret = config.string("password")
+                    val security = config.int("security")
+                    if (security != 0) item {
+                        InfoRow("密码", if (secret.isEmpty()) "-" else if (showHotspotPassword) secret else "********",
+                            if (secret.isEmpty()) null else "点按${if (showHotspotPassword) "隐藏" else "显示"}") { showHotspotPassword = !showHotspotPassword }
+                    }
+                    item { InfoRow("加密", hotspotSecurityName(security)) }
+                    item { InfoRow("频段", hotspotBandName(config.int("band")), if (config.boolean("hidden")) "隐藏网络" else null) }
+                    if (config.int("max_clients") > 0) item { InfoRow("最多连接", "${config.int("max_clients")} 台") }
+                }
             }
             status?.string("config_error")?.takeIf { it.isNotEmpty() }?.let { Caption(it, Tone.warning) }
             val clients = status?.objects("clients")
-            if (clients != null && status.boolean("tethered")) {
-                InfoRow("已连接设备", "${clients.size} 台")
-                for (client in clients) {
-                    InfoRow(client.string("ipv4").ifEmpty { (client["ipv6"] as? kotlinx.serialization.json.JsonArray)?.firstOrNull()?.let { (it as? kotlinx.serialization.json.JsonPrimitive)?.content } ?: "-" },
-                        client.string("mac"), if (client.string("state") == "REACHABLE") "在线" else "最近在线")
+            if (clients != null && status?.boolean("tethered") == true) {
+                CardListGroup {
+                    item { InfoRow("已连接设备", "${clients.size} 台") }
+                    for (client in clients) {
+                        item(key = "client:" + client.string("mac")) {
+                            InfoRow(client.string("ipv4").ifEmpty { (client["ipv6"] as? kotlinx.serialization.json.JsonArray)?.firstOrNull()?.let { (it as? kotlinx.serialization.json.JsonPrimitive)?.content } ?: "-" },
+                                client.string("mac"), if (client.string("state") == "REACHABLE") "在线" else "最近在线")
+                        }
+                    }
                 }
             }
             Caption("读取和修改的是系统热点设置（与系统设置里一致），ROM 不支持时会明确报错。开关热点可能断开当前连接；共享流量策略在「共享与数据面」设置。")
-            ArrowRow("修改热点设置", "名称、密码、加密方式、频段；写入系统", enabled = idle && config != null) { configureHotspot = true }
+            CardListGroup {
+                item {
+                    ArrowRow("修改热点设置", "名称、密码、加密方式、频段；写入系统", enabled = idle && config != null) { configureHotspot = true }
+                }
+            }
             ButtonRow {
                 ActionButton("刷新", enabled = idle) { operate("hotspot", "读取热点状态…") { hotspot = it } }
                 ActionButton("开启", enabled = idle) { confirmHotspot = true }
@@ -218,7 +246,9 @@ fun EnhancedPage(onBack: () -> Unit, onNavigate: (String) -> Unit) {
                 if (terminal != null) ActionButton("清除输出") { terminal = null }
             }
             terminal?.let { result ->
-                InfoRow("退出码", result.string("errno"))
+                CardListGroup {
+                    item { InfoRow("退出码", result.string("errno")) }
+                }
                 if (result.boolean("truncated")) Caption("输出超过限制，已截断。", Tone.warning)
                 CodeBlock(result.string("stdout") + result.string("stderr").let { if (it.isEmpty()) "" else "\n$it" })
             }
@@ -226,20 +256,36 @@ fun EnhancedPage(onBack: () -> Unit, onNavigate: (String) -> Unit) {
         group("web scrcpy", "scrcpy") {
             val builtin = current.string("scrcpy_mode", "builtin") == "builtin"
             val service = current["screen_service"] as? JsonObject
-            SwitchRow("允许屏幕控制入口", current.boolean("scrcpy"), "页面与实时连接均经 WebUI 转发；关闭后断开正在使用的连接", enabled = idle) {
-                operate("scrcpy-set", "保存屏幕入口…", json("enabled" to it))
-            }
-            SwitchRow("使用内置屏幕服务", builtin, "随模块安装，无需 Node、ADB 或另装 ws-scrcpy；更改后停止当前屏幕会话", enabled = idle) {
-                operate("scrcpy-set", "切换屏幕服务…", json("mode" to if (it) "builtin" else "external"))
+            CardListGroup {
+                item {
+                    SwitchRow("允许屏幕控制入口", current.boolean("scrcpy"), "页面与实时连接均经 WebUI 转发；关闭后断开正在使用的连接", enabled = idle) {
+                        operate("scrcpy-set", "保存屏幕入口…", json("enabled" to it))
+                    }
+                }
+                item {
+                    SwitchRow("使用内置屏幕服务", builtin, "随模块安装，无需 Node、ADB 或另装 ws-scrcpy；更改后停止当前屏幕会话", enabled = idle) {
+                        operate("scrcpy-set", "切换屏幕服务…", json("mode" to if (it) "builtin" else "external"))
+                    }
+                }
             }
             if (builtin) {
-                InfoRow("内置 scrcpy", if (service?.boolean("installed") == true) "已安装 ${service.string("version")}" else "未安装，请重新安装完整模块")
-                InfoRow("服务状态", if (service?.boolean("running") == true) "正在使用" else "已停止，不占用录屏资源")
+                CardListGroup {
+                    item { InfoRow("内置 scrcpy", if (service?.boolean("installed") == true) "已安装 ${service.string("version")}" else "未安装，请重新安装完整模块") }
+                    item { InfoRow("服务状态", if (service?.boolean("running") == true) "正在使用" else "已停止，不占用录屏资源") }
+                }
                 if (service?.string("last_error")?.isNotEmpty() == true) Caption(service.string("last_error"), Tone.warning)
-                ArrowRow("画质与资源限制", "修改后重新连接生效", value = "${current.string("scrcpy_max_size", "1280")} / ${current.string("scrcpy_fps", "24")} fps", enabled = idle) { editScrcpyQuality = true }
+                CardListGroup {
+                    item {
+                        ArrowRow("画质与资源限制", "修改后重新连接生效", value = "${current.string("scrcpy_max_size", "1280")} / ${current.string("scrcpy_fps", "24")} fps", enabled = idle) { editScrcpyQuality = true }
+                    }
+                }
                 Caption("打开后点击「开始连接」才启动录屏；隐藏、关闭页面或退出登录后停止。一次只允许一个会话，最长 15 分钟，无音频，不常驻、不自动重启。")
             } else {
-                ArrowRow("本机服务端口", "外部服务只应监听 127.0.0.1", value = current.string("scrcpy_port", "8080"), enabled = idle) { editScrcpyPort = true }
+                CardListGroup {
+                    item {
+                        ArrowRow("本机服务端口", "外部服务只应监听 127.0.0.1", value = current.string("scrcpy_port", "8080"), enabled = idle) { editScrcpyPort = true }
+                    }
+                }
                 Caption("兼容已有 ws-scrcpy：设置 WS_SCRCPY_PATHNAME=/enhanced/scrcpy/。外部模式仅管理代理入口，不接管其他服务进程。")
             }
             if (current.boolean("scrcpy")) ButtonRow {
@@ -344,7 +390,23 @@ private fun HotspotDialog(show: Boolean, current: JsonObject?, onDismiss: () -> 
     var band by remember(show) { mutableStateOf(initialBand.takeIf { it in bands } ?: 0) }
     var hidden by remember(show) { mutableStateOf(initialHidden) }
     var error by remember(show) { mutableStateOf("") }
-    Dialog(show, "热点设置", "写入系统热点设置；密码留空则保持不变。", onDismissRequest = onDismiss) {
+    val submit = {
+        error = when {
+            ssid.encodeToByteArray().size !in 1..32 || ssid.any { it == '\n' || it == '\r' || it == '\u0000' } -> "名称须为 1–32 字节"
+            password.isNotEmpty() && (password.length !in 8..63 || password.any { it.code !in 32..126 }) -> "密码须为 8–63 个 ASCII 字符"
+            security != 0 && password.isEmpty() && initialSecurity == 0 -> "从开放改为加密需要设置密码"
+            else -> {
+                val changes = mutableListOf<Pair<String, Any?>>()
+                if (ssid != initialSsid) changes += "ssid" to ssid
+                if (security != initialSecurity || password.isNotEmpty()) changes += "security" to security
+                if (security != 0 && password.isNotEmpty()) changes += "password" to password
+                if (band != 0 && band != initialBand) changes += "band" to band
+                if (hidden != initialHidden) changes += "hidden" to hidden
+                if (changes.isEmpty()) { onDismiss(); "" } else { onSave(json(*changes.toTypedArray())); "" }
+            }
+        }
+    }
+    Dialog(show = show, title = "热点设置", summary = "写入系统热点设置；密码留空则保持不变。", onDismissRequest = onDismiss, body = {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             InputField("热点名称", ssid) { ssid = it }
             DropdownRow("加密", listOf("WPA2-Personal", "WPA2/WPA3-Personal", "WPA3-Personal", "开放（无密码）"),
@@ -354,26 +416,12 @@ private fun HotspotDialog(show: Boolean, current: JsonObject?, onDismiss: () -> 
             val bandValues = (if (band == 0) listOf(0) else emptyList()) + bands
             DropdownRow("频段", bandOptions, bandValues.indexOf(band).coerceAtLeast(0)) { band = bandValues[it] }
             SwitchRow("隐藏网络", hidden, "不广播名称，需手动输入才能连接") { hidden = it }
-            if (error.isNotEmpty()) Text(error, color = Tone.danger, fontSize = 13.sp)
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                TextButton("取消", onClick = onDismiss, modifier = Modifier.weight(1f))
-                TextButton("写入", modifier = Modifier.weight(1f), colors = ButtonDefaults.textButtonColorsPrimary(), onClick = {
-                    error = when {
-                        ssid.encodeToByteArray().size !in 1..32 || ssid.any { it == '\n' || it == '\r' || it == '\u0000' } -> "名称须为 1–32 字节"
-                        password.isNotEmpty() && (password.length !in 8..63 || password.any { it.code !in 32..126 }) -> "密码须为 8–63 个 ASCII 字符"
-                        security != 0 && password.isEmpty() && initialSecurity == 0 -> "从开放改为加密需要设置密码"
-                        else -> {
-                            val changes = mutableListOf<Pair<String, Any?>>()
-                            if (ssid != initialSsid) changes += "ssid" to ssid
-                            if (security != initialSecurity || password.isNotEmpty()) changes += "security" to security
-                            if (security != 0 && password.isNotEmpty()) changes += "password" to password
-                            if (band != 0 && band != initialBand) changes += "band" to band
-                            if (hidden != initialHidden) changes += "hidden" to hidden
-                            if (changes.isEmpty()) { onDismiss(); "" } else { onSave(json(*changes.toTypedArray())); "" }
-                        }
-                    }
-                })
-            }
+            if (error.isNotEmpty()) Text(error, style = COUITheme.textStyles.bodyS, color = Tone.danger)
         }
+    }) {
+        DialogButtonBar(
+            negative = DialogButtonBarAction(text = "取消", onClick = onDismiss),
+            positive = DialogButtonBarAction(text = "写入", onClick = submit),
+        )
     }
 }

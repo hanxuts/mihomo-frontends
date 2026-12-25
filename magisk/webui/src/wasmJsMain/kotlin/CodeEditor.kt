@@ -11,8 +11,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.viewinterop.HtmlElementView
+import io.github.suqi8.coui.kmp.theme.COUITheme
 import org.w3c.dom.HTMLElement
-import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 // 代码编辑器：原生 <textarea> 叠在语法高亮层之上（文字透明、只显示光标与选区），左侧固定行号栏。
 // 输入、长按菜单、选择、输入法、撤销都由浏览器原生处理；高亮按行缓存，只在内容变化后的下一帧重绘。
@@ -295,12 +295,12 @@ internal fun CodeEditor(
     errorLines: Set<Int> = emptySet(),
 ) {
     val change by rememberUpdatedState(onChange)
-    val scheme = MiuixTheme.colorScheme
+    val scheme = COUITheme.colorScheme
     val entries = listOf(
-        "text" to scheme.onSurface, "caret" to scheme.primary, "k" to scheme.primary, "s" to Tone.success,
-        "n" to Tone.warning, "c" to Tone.muted, "m" to Tone.danger, "e" to Tone.danger,
-        "gutter" to scheme.surfaceContainer, "gutterText" to scheme.onSurfaceVariantSummary,
-        "line" to scheme.primary.copy(alpha = 0.08f), "sel" to scheme.primary.copy(alpha = 0.28f),
+        "text" to scheme.labelPrimary, "caret" to scheme.primary, "k" to scheme.primary, "s" to Tone.success,
+        "n" to Tone.warning, "c" to scheme.secondary, "m" to Tone.danger, "e" to Tone.danger,
+        "gutter" to scheme.container4, "gutterText" to scheme.labelSecondary,
+        "line" to scheme.containerThemeHalftone, "sel" to scheme.textColorHighlight,
     )
     val theme = remember(entries) {
         fun Color.css() = "rgba(${(red * 255).toInt()},${(green * 255).toInt()},${(blue * 255).toInt()},$alpha)"

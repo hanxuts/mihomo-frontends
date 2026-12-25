@@ -1,16 +1,14 @@
-@file:OptIn(kotlin.js.ExperimentalWasmJsInterop::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@file:OptIn(kotlin.js.ExperimentalWasmJsInterop::class)
 
 package mihomo
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -18,7 +16,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -26,13 +23,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.collectLatest
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -47,41 +41,40 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import io.github.suqi8.coui.kmp.basic.Button
+import io.github.suqi8.coui.kmp.basic.ButtonDefaults
+import io.github.suqi8.coui.kmp.basic.Card
+import io.github.suqi8.coui.kmp.basic.CardListGroup
+import io.github.suqi8.coui.kmp.basic.CircularProgressIndicator
+import io.github.suqi8.coui.kmp.basic.Icon
+import io.github.suqi8.coui.kmp.basic.Switch
+import io.github.suqi8.coui.kmp.basic.Text
+import io.github.suqi8.coui.kmp.basic.TextButton
+import io.github.suqi8.coui.kmp.icon.COUIIcons
+import io.github.suqi8.coui.kmp.icon.extended.Info
+import io.github.suqi8.coui.kmp.icon.extended.Layers
+import io.github.suqi8.coui.kmp.icon.extended.Link
+import io.github.suqi8.coui.kmp.icon.extended.Notes
+import io.github.suqi8.coui.kmp.icon.extended.Ok
+import io.github.suqi8.coui.kmp.icon.extended.Pause
+import io.github.suqi8.coui.kmp.icon.extended.Play
+import io.github.suqi8.coui.kmp.icon.extended.Refresh
+import io.github.suqi8.coui.kmp.icon.extended.Report
+import io.github.suqi8.coui.kmp.icon.extended.Settings
+import io.github.suqi8.coui.kmp.preference.PreferenceCategory
+import io.github.suqi8.coui.kmp.theme.COUITheme
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.booleanOrNull
-import kotlinx.serialization.json.doubleOrNull
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.CardDefaults
-import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
-import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.SmallTitle
-import top.yukonga.miuix.kmp.basic.Switch
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Info
-import top.yukonga.miuix.kmp.icon.extended.Layers
-import top.yukonga.miuix.kmp.icon.extended.Link
-import top.yukonga.miuix.kmp.icon.extended.Notes
-import top.yukonga.miuix.kmp.icon.extended.Ok
-import top.yukonga.miuix.kmp.icon.extended.Pause
-import top.yukonga.miuix.kmp.icon.extended.Play
-import top.yukonga.miuix.kmp.icon.extended.Refresh
-import top.yukonga.miuix.kmp.icon.extended.Report
-import top.yukonga.miuix.kmp.icon.extended.Settings
-import top.yukonga.miuix.kmp.theme.MiuixTheme
-import top.yukonga.miuix.kmp.utils.PressFeedbackType
-import kotlin.coroutines.resume
+import kotlinx.serialization.json.contentOrNull
 
 // 首页：参照 LuCI 概览——状态卡、实时网速曲线、流量/连接/内存/出口、连通性、eBPF、订阅。
 
@@ -400,7 +393,7 @@ fun HomePage(onNavigate: (String) -> Unit) {
     // 状态已读过就不再整页重读（那会让按钮短暂不可用、要等几秒）；后台轮询会每 30 秒静默刷新一次
     LaunchedEffect(active) { if (active && state.status == null && liveIdle) liveRead("读取状态中…") { state.load() } }
     Page(title = "mihomo", actions = {
-        BarAction(MiuixIcons.Regular.Refresh, "刷新", enabled = liveIdle) {
+        BarAction(COUIIcons.Refresh, "刷新", enabled = liveIdle) {
             state.refresh()
             if (state.running == true) liveScope.launch { home.pollSlow() }
         }
@@ -415,46 +408,55 @@ fun HomePage(onNavigate: (String) -> Unit) {
         if (state.running == true) {
             item(key = "speed") { SpeedCard() }
             item(key = "kpis") { KpiGrid(onNavigate) }
+        }
+        item(key = "tools-title") { PreferenceCategory(title = "常用") }
+        item(key = "tools") { Shortcuts(onNavigate) }
+        if (state.running == true) {
             if (state.policy?.boolean("tethering") == true) item(key = "devices") { DevicesCard(onNavigate) }
             item(key = "net") { ConnectivityCard() }
             item(key = "ebpf") { EbpfCard() }
             item(key = "subs") { SubsCard() }
         }
-        item(key = "tools-title") { SmallTitle("常用") }
-        item(key = "tools") { Shortcuts(onNavigate) }
         group("本机") {
-            val core = state.core
-            ArrowRow("内核版本", value = when {
-                core == null -> "—"
-                core.boolean("installed") != true -> "未安装"
-                else -> shortVersion(core.string("version")).ifBlank { "未知" }
-            }) { onNavigate("core") }
-            ArrowRow("开机自启", value = when (state.policy?.let { it.boolean("autostart") }) {
-                true -> "已开启"; false -> "已关闭"; null -> "—"
-            }) { onNavigate("settings") }
-            ArrowRow("共享给其它设备", value = when (state.policy?.let { it.boolean("tethering") }) {
-                true -> "已开启"; false -> "已关闭"; null -> "—"
-            }) { onNavigate("settings") }
             val ssid = state.status?.string("current_ssid").orEmpty()
-            if (ssid.isNotEmpty()) InfoRow("当前 Wi-Fi", ssid)
+            CardListGroup {
+                item {
+                    ArrowRow("内核版本", value = when {
+                        state.core == null -> "—"
+                        state.core?.boolean("installed") != true -> "未安装"
+                        else -> shortVersion(state.core?.string("version").orEmpty()).ifBlank { "未知" }
+                    }) { onNavigate("core") }
+                }
+                item {
+                    ArrowRow("开机自启", value = when (state.policy?.let { it.boolean("autostart") }) {
+                        true -> "已开启"; false -> "已关闭"; null -> "—"
+                    }) { onNavigate("settings") }
+                }
+                item {
+                    ArrowRow("共享给其它设备", value = when (state.policy?.let { it.boolean("tethering") }) {
+                        true -> "已开启"; false -> "已关闭"; null -> "—"
+                    }) { onNavigate("settings") }
+                }
+                if (ssid.isNotEmpty()) item { InfoRow("当前 Wi-Fi", ssid) }
+            }
         }
     }
 }
 
 // ---------------- 状态卡 ----------------
 
-/** 状态卡：整卡按状态着色，右下角放溢出卡片边缘的大号状态徽标；运行中时下方追加操作按钮。 */
+/** 状态卡：标准卡内左侧语义色状态图标，右侧状态、摘要与忙碌进度；运行或暂停时底部带操作按钮。 */
 @Composable
 private fun HomeStatusCard(onNavigate: (String) -> Unit) {
     val state = LiveOverview
     val running = state.running
     val coreMissing = state.core?.boolean("installed") == false
-    val dark = MiuixTheme.colorScheme.background.red < 0.5f
-    val (container, accent) = when {
-        running == true -> if (dark) Color(0xFF1B3A26) to Color(0xFF4ADE80) else Color(0xFFDFFAE4) to Color(0xFF36D167)
-        running == null && state.statusError.isNotEmpty() -> if (dark) Color(0xFF3D1E1E) to Color(0xFFF87171) else Color(0xFFFFE4E4) to Color(0xFFF26B6B)
-        state.paused || coreMissing -> if (dark) Color(0xFF3B2F17) to Color(0xFFFBBF24) else Color(0xFFFFF1D6) to Color(0xFFF5A524)
-        else -> MiuixTheme.colorScheme.surfaceContainer to Tone.muted
+    val colors = COUITheme.colorScheme
+    val (iconBg, accent) = when {
+        running == true -> colors.containerGreen to colors.success
+        running == null && state.statusError.isNotEmpty() -> colors.containerRed to colors.error
+        state.paused || coreMissing -> colors.containerYellow to colors.orange
+        else -> colors.container4 to colors.labelSecondaryVariant
     }
     val title = when {
         running == null && state.statusError.isEmpty() -> "读取中"
@@ -483,55 +485,68 @@ private fun HomeStatusCard(onNavigate: (String) -> Unit) {
         else -> ""
     }
     val icon = when {
-        running == true -> MiuixIcons.Regular.Ok
-        state.paused -> MiuixIcons.Regular.Pause
-        coreMissing -> MiuixIcons.Regular.Info
-        running == null && state.statusError.isNotEmpty() -> MiuixIcons.Regular.Report
-        else -> MiuixIcons.Regular.Play
+        running == true -> COUIIcons.Ok
+        state.paused -> COUIIcons.Pause
+        coreMissing -> COUIIcons.Info
+        running == null && state.statusError.isNotEmpty() -> COUIIcons.Report
+        else -> COUIIcons.Play
     }
     val clickable = liveIdle && (coreMissing || (running == false && !state.paused))
     Card(
-        modifier = Modifier.padding(horizontal = 12.dp).padding(bottom = 12.dp).fillMaxWidth(),
-        insideMargin = PaddingValues(0.dp),
-        colors = CardDefaults.defaultColors(color = container),
-        pressFeedbackType = if (clickable) PressFeedbackType.Sink else PressFeedbackType.None,
+        modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp).fillMaxWidth(),
         onClick = if (clickable) ({ if (coreMissing) onNavigate("core") else state.service("start") }) else null,
     ) {
-        Box(Modifier.fillMaxWidth().heightIn(min = 120.dp).clip(RoundedCornerShape(16.dp))) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
             Box(
-                Modifier.align(Alignment.BottomEnd).offset(x = 26.dp, y = 30.dp).size(120.dp)
-                    .clip(CircleShape).background(accent.copy(alpha = 0.18f)).padding(14.dp)
-                    .clip(CircleShape).background(accent),
+                Modifier.size(40.dp).clip(CircleShape).background(iconBg),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(icon, contentDescription = null, tint = container, modifier = Modifier.size(52.dp))
+                Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(24.dp))
             }
-            Column(Modifier.padding(20.dp).padding(end = 72.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(title, fontSize = 24.sp, fontWeight = FontWeight.Bold, color = MiuixTheme.colorScheme.onSurface)
-                Text(line1, fontSize = 14.sp, color = MiuixTheme.colorScheme.onSurface.copy(alpha = 0.8f),
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(title, style = COUITheme.textStyles.displayXS, color = colors.labelPrimary,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                    if (!liveIdle) CircularProgressIndicator(size = 16.dp, strokeWidth = 2.dp)
+                }
+                Text(line1, style = COUITheme.textStyles.bodyS, color = colors.labelSecondary,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (line2.isNotEmpty()) Text(line2, fontSize = 14.sp, color = MiuixTheme.colorScheme.onSurface.copy(alpha = 0.8f),
+                if (line2.isNotEmpty()) Text(line2, style = COUITheme.textStyles.bodyS, color = colors.labelSecondary,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (!liveIdle) CircularProgressIndicator(size = 16.dp, strokeWidth = 2.dp, modifier = Modifier.padding(top = 8.dp))
             }
         }
-    }
-    if (running == true || state.paused) {
-        Row(Modifier.padding(horizontal = 12.dp).padding(bottom = 12.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            TextButton("停止", onClick = { state.service("stop") }, enabled = liveIdle, modifier = Modifier.weight(1f))
-            TextButton("重启", onClick = { state.service("restart") }, enabled = liveIdle && running == true, modifier = Modifier.weight(1f))
-            TextButton("切换节点", onClick = { onNavigate("proxies") }, enabled = running == true, modifier = Modifier.weight(1f),
-                colors = ButtonDefaults.textButtonColorsPrimary())
+        if (running == true || state.paused) {
+            BoxWithConstraints(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 14.dp)) {
+                // 三枚胶囊在窄屏放不下四个汉字的主操作为时，把主操作单独放下一行，避免裁切中文。
+                if (maxWidth < 264.dp) {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            ActionButton("停止", enabled = liveIdle) { state.service("stop") }
+                            ActionButton("重启", enabled = liveIdle && running == true) { state.service("restart") }
+                        }
+                        Row(Modifier.fillMaxWidth()) {
+                            ActionButton("切换节点", primary = true, enabled = running == true) { onNavigate("proxies") }
+                        }
+                    }
+                } else {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        ActionButton("停止", enabled = liveIdle) { state.service("stop") }
+                        ActionButton("重启", enabled = liveIdle && running == true) { state.service("restart") }
+                        ActionButton("切换节点", primary = true, enabled = running == true) { onNavigate("proxies") }
+                    }
+                }
+            }
         }
     }
 }
 
 // ---------------- 卡片 ----------------
 
-private val DownColor = Color(0xFF3482FF)
-private val UpColor = Color(0xFF22B573)
-
-/** 带标题栏的卡片：左侧标题，右侧可放一个小操作。 */
+/** 带标题栏的卡片：左侧标题，右侧可放一个紧凑操作。 */
 @Composable
 private fun HomeCard(
     title: String,
@@ -539,10 +554,12 @@ private fun HomeCard(
     tools: @Composable () -> Unit = {},
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    Card(modifier.padding(horizontal = 12.dp).padding(bottom = 12.dp).fillMaxWidth(),
-        insideMargin = PaddingValues(horizontal = 16.dp, vertical = 14.dp)) {
+    Card(
+        modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp).fillMaxWidth(),
+        insideMargin = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+    ) {
         Row(Modifier.fillMaxWidth().heightIn(min = 28.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = MiuixTheme.colorScheme.onSurface,
+            Text(title, style = COUITheme.textStyles.headlineXS, color = COUITheme.colorScheme.labelPrimary,
                 modifier = Modifier.weight(1f))
             tools()
         }
@@ -553,10 +570,16 @@ private fun HomeCard(
 
 @Composable
 private fun SmallAction(text: String, enabled: Boolean = true, onClick: () -> Unit) {
-    Box(Modifier.clip(RoundedCornerShape(10.dp)).background(MiuixTheme.colorScheme.secondaryContainer)
-        .clickable(enabled = enabled, onClick = onClick).padding(horizontal = 12.dp, vertical = 5.dp)) {
-        Text(text, fontSize = 13.sp, color = if (enabled) MiuixTheme.colorScheme.primary else Tone.muted, fontWeight = FontWeight.Medium)
-    }
+    TextButton(
+        text = text,
+        onClick = onClick,
+        enabled = enabled,
+        minWidth = ButtonDefaults.MinWidthSmall,
+        minHeight = ButtonDefaults.MinHeightSmall,
+        insideMargin = ButtonDefaults.InsideMarginSmall,
+        colors = ButtonDefaults.textButtonColorsBorderless(),
+        textStyle = ButtonDefaults.textStyleSmall(),
+    )
 }
 
 /** 共享设备：正在用网的排前面，可直接拨开关决定走不走代理；完整列表与热点开关在「设备」页。 */
@@ -572,13 +595,18 @@ private fun DevicesCard(onNavigate: (String) -> Unit) {
     if (clients.isEmpty() && !saving && failure.isEmpty()) return
     HomeCard("共享设备" + if (clients.isEmpty()) "" else "（${clients.size}）", tools = { SmallAction("管理") { onNavigate("devices") } }) {
         when {
-            saving -> Text("正在保存并热重载…", fontSize = 12.sp, color = Tone.muted)
-            failure.isNotEmpty() -> Text(failure, fontSize = 12.sp, color = Tone.danger)
+            saving -> Text("正在保存并热重载…", style = COUITheme.textStyles.bodyS, color = Tone.muted)
+            failure.isNotEmpty() -> Text(failure, style = COUITheme.textStyles.bodyS, color = Tone.danger)
         }
-        for (client in clients.take(4)) ClientRow(client, compact = true)
+        if (clients.isNotEmpty()) {
+            CardListGroup {
+                for (client in clients.take(4)) {
+                    item(key = "home-client:${client.mac}") { ClientRow(client, compact = true) }
+                }
+            }
+        }
         if (clients.size > 4) {
-            Text("还有 ${clients.size - 4} 台设备", fontSize = 13.sp, color = MiuixTheme.colorScheme.primary,
-                modifier = Modifier.clickable { onNavigate("devices") }.padding(vertical = 8.dp))
+            SmallAction("还有 ${clients.size - 4} 台设备") { onNavigate("devices") }
         }
     }
 }
@@ -586,21 +614,24 @@ private fun DevicesCard(onNavigate: (String) -> Unit) {
 @Composable
 private fun SpeedCard() {
     val home = LiveHome
+    val downColor = COUITheme.colorScheme.primary
+    val upColor = COUITheme.colorScheme.mint
     HomeCard("实时网速") {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            SpeedValue("↓ 下载", formatRate(home.down), DownColor, Modifier.weight(1f))
-            SpeedValue("↑ 上传", formatRate(home.up), UpColor, Modifier.weight(1f))
+            SpeedValue("↓ 下载", formatRate(home.down), downColor, Modifier.weight(1f))
+            SpeedValue("↑ 上传", formatRate(home.up), upColor, Modifier.weight(1f))
         }
         Spacer(Modifier.height(12.dp))
         Box(Modifier.fillMaxWidth().height(110.dp), contentAlignment = Alignment.Center) {
-            LineChart(listOf(home.downHist to DownColor, home.upHist to UpColor), Modifier.fillMaxWidth().height(110.dp))
+            LineChart(listOf(home.downHist to downColor, home.upHist to upColor), Modifier.fillMaxWidth().height(110.dp))
             val idle = (home.downHist + home.upHist).all { it <= 0 }
-            if (idle) Text(if (home.downHist.isEmpty()) "正在采样…" else "暂无流量经过代理", fontSize = 12.sp, color = Tone.muted)
+            if (idle) Text(if (home.downHist.isEmpty()) "正在采样…" else "暂无流量经过代理",
+                style = COUITheme.textStyles.bodyS, color = Tone.muted)
         }
         val peak = (home.downHist + home.upHist).maxOrNull()
         Row(Modifier.fillMaxWidth().padding(top = 6.dp)) {
-            Text("近 80 秒", fontSize = 11.sp, color = Tone.muted, modifier = Modifier.weight(1f))
-            if (peak != null && peak > 0) Text("峰值 ${formatRate(peak)}", fontSize = 11.sp, color = Tone.muted)
+            Text("近 80 秒", style = COUITheme.textStyles.bodyXS, color = Tone.muted, modifier = Modifier.weight(1f))
+            if (peak != null && peak > 0) Text("峰值 ${formatRate(peak)}", style = COUITheme.textStyles.bodyXS, color = Tone.muted)
         }
     }
 }
@@ -608,15 +639,15 @@ private fun SpeedCard() {
 @Composable
 private fun SpeedValue(label: String, value: String, color: Color, modifier: Modifier) {
     Column(modifier) {
-        Text(label, fontSize = 12.sp, color = color, fontWeight = FontWeight.Medium)
-        Text(value, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = MiuixTheme.colorScheme.onSurface, maxLines = 1)
+        Text(label, style = COUITheme.textStyles.bodyS, fontWeight = FontWeight.Medium, color = color)
+        Text(value, style = COUITheme.textStyles.displayXS, color = COUITheme.colorScheme.labelPrimary, maxLines = 1)
     }
 }
 
 /** 折线图：数据靠右对齐，最多 [points] 个点，带渐隐填充。 */
 @Composable
 fun LineChart(series: List<Pair<List<Double>, Color>>, modifier: Modifier, points: Int = SPARK, fill: Boolean = true, grid: Boolean = true) {
-    val gridColor = MiuixTheme.colorScheme.onSurface.copy(alpha = 0.06f)
+    val gridColor = COUITheme.colorScheme.labelPrimary.copy(alpha = 0.06f)
     Canvas(modifier) {
         if (grid) for (i in 0..3) {
             val y = size.height * i / 3f
@@ -652,12 +683,12 @@ private fun KpiGrid(onNavigate: (String) -> Unit) {
     val home = LiveHome
     val state = LiveOverview
     val memory = state.memoryInUse ?: state.status?.string("rss_kb")?.toDoubleOrNull()?.let { it * 1024 }
-    Column(Modifier.padding(horizontal = 12.dp).padding(bottom = 12.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Kpi("本次流量", "↓ " + formatBytes(home.downTotal), "↑ " + formatBytes(home.upTotal), Modifier.weight(1f))
             Kpi("活动连接", home.conns?.toString() ?: "—", null, Modifier.weight(1f), spark = home.connHist) { onNavigate("connections") }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Kpi("内存", formatBytes(memory), "mihomo 进程", Modifier.weight(1f))
             Kpi("当前出口", home.exitNode.ifEmpty { "—" }, home.exitChain.takeIf { "→" in it } ?: "兜底规则的去向",
                 Modifier.weight(1f)) { onNavigate("proxies") }
@@ -667,17 +698,16 @@ private fun KpiGrid(onNavigate: (String) -> Unit) {
 
 @Composable
 private fun Kpi(label: String, value: String, sub: String?, modifier: Modifier, spark: List<Double>? = null, onClick: (() -> Unit)? = null) {
-    Card(modifier.height(96.dp), insideMargin = PaddingValues(0.dp),
-        pressFeedbackType = if (onClick != null) PressFeedbackType.Sink else PressFeedbackType.None, onClick = onClick) {
+    Card(modifier.height(96.dp), insideMargin = PaddingValues(0.dp), onClick = onClick) {
         Column(Modifier.fillMaxWidth().fillMaxHeight().padding(horizontal = 14.dp, vertical = 12.dp)) {
-            Text(label, fontSize = 12.sp, color = Tone.muted)
-            Text(value, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                color = MiuixTheme.colorScheme.onSurface)
+            Text(label, style = COUITheme.textStyles.bodyS, color = Tone.muted)
+            Text(value, style = COUITheme.textStyles.displayXS, color = COUITheme.colorScheme.labelPrimary,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.weight(1f))
             if (spark != null && spark.size >= 2) {
-                LineChart(listOf(spark to MiuixTheme.colorScheme.primary), Modifier.fillMaxWidth().height(22.dp), grid = false)
+                LineChart(listOf(spark to COUITheme.colorScheme.primary), Modifier.fillMaxWidth().height(22.dp), grid = false)
             } else if (sub != null) {
-                Text(sub, fontSize = 12.sp, color = Tone.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(sub, style = COUITheme.textStyles.bodyS, color = Tone.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
     }
@@ -709,14 +739,14 @@ private fun ConnectivityCard() {
                             Row(Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).background(color.copy(alpha = 0.12f)).padding(horizontal = 10.dp, vertical = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Box(Modifier.size(6.dp).clip(CircleShape).background(color))
-                                Text(site.name, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = MiuixTheme.colorScheme.onSurface,
-                                    maxLines = 1, modifier = Modifier.weight(1f))
+                                Text(site.name, style = COUITheme.textStyles.bodyS, fontWeight = FontWeight.Medium,
+                                    color = COUITheme.colorScheme.labelPrimary, maxLines = 1, modifier = Modifier.weight(1f))
                                 Text(when {
                                     !tested -> "-"
                                     ms == null -> "测试中"
                                     ms <= 0 -> "超时"
                                     else -> "$ms ms"
-                                }, fontSize = 12.sp, color = color, maxLines = 1)
+                                }, style = COUITheme.textStyles.bodyS, color = color, maxLines = 1)
                             }
                         }
                         repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
@@ -725,12 +755,12 @@ private fun ConnectivityCard() {
             }
         }
         Text(if (home.netVia == "direct") "在模块所在设备上直连测试" else "在模块所在设备上经代理测试",
-            fontSize = 11.sp, color = Tone.muted, modifier = Modifier.padding(top = 6.dp))
+            style = COUITheme.textStyles.bodyXS, color = Tone.muted, modifier = Modifier.padding(top = 6.dp))
         Spacer(Modifier.height(12.dp))
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("出口 IP", fontSize = 14.sp, color = MiuixTheme.colorScheme.onSurface)
-                Text("由模块所在设备查询 ipip.net 与 ipwho.is", fontSize = 11.sp, color = Tone.muted)
+                Text("出口 IP", style = COUITheme.textStyles.bodyXL, color = COUITheme.colorScheme.labelPrimary)
+                Text("由模块所在设备查询 ipip.net 与 ipwho.is", style = COUITheme.textStyles.bodyS, color = Tone.muted)
             }
             Switch(checked = home.ipEnabled, onCheckedChange = { home.toggleIp(it) })
         }
@@ -745,16 +775,16 @@ private fun ConnectivityCard() {
 @Composable
 private fun IpLine(label: String, value: String) {
     Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.Top) {
-        Text(label, fontSize = 13.sp, color = Tone.muted, modifier = Modifier.width(40.dp))
-        Text(value.ifEmpty { "-" }, fontSize = 13.sp, color = MiuixTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
+        Text(label, style = COUITheme.textStyles.bodyS, color = Tone.muted, modifier = Modifier.width(40.dp))
+        Text(value.ifEmpty { "-" }, style = COUITheme.textStyles.bodyS, color = COUITheme.colorScheme.labelPrimary, modifier = Modifier.weight(1f))
     }
 }
 
 @Composable
-private fun KeyValue(label: String, value: String, color: Color = MiuixTheme.colorScheme.onSurface) {
+private fun KeyValue(label: String, value: String, color: Color = COUITheme.colorScheme.labelPrimary) {
     Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, fontSize = 14.sp, color = Tone.muted, modifier = Modifier.weight(1f))
-        Text(value, fontSize = 14.sp, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(label, style = COUITheme.textStyles.bodyS, color = Tone.muted, modifier = Modifier.weight(1f))
+        Text(value, style = COUITheme.textStyles.bodyS, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -767,8 +797,8 @@ private fun EbpfCard() {
     }) {
         val inbound = data?.arr("inbounds")?.firstOrNull()
         when {
-            data == null -> Text(home.ebpfError.ifEmpty { "读取中…" }, fontSize = 13.sp, color = Tone.muted)
-            inbound == null -> Text("没有启用 eBPF 入站", fontSize = 13.sp, color = Tone.muted)
+            data == null -> Text(home.ebpfError.ifEmpty { "读取中…" }, style = COUITheme.textStyles.bodyS, color = Tone.muted)
+            inbound == null -> Text("没有启用 eBPF 入站", style = COUITheme.textStyles.bodyS, color = Tone.muted)
             else -> {
                 val detail = home.ebpfDetails?.arr("inbounds")?.firstOrNull { it.num("id") == inbound.num("id") }
                 val res = detail?.obj("resources")
@@ -792,13 +822,13 @@ private fun EbpfCard() {
                     KeyValue("Map 占用（上次诊断）", "$mapText · ${maps.size} 个" + if (pressured > 0) " · $pressured 个接近上限" else "", mapColor)
                     val unreadable = maps.filter { it.string("pressure") in setOf("unknown", "unavailable") }.map { it.string("name") }
                     if (unreadable.isNotEmpty()) Text("未能统计条目数：${unreadable.joinToString("、")}（只影响这里的诊断数字，不影响代理）",
-                        fontSize = 12.sp, color = Tone.muted)
+                        style = COUITheme.textStyles.bodyS, color = Tone.muted)
                     val inspectionError = report?.string("error").orEmpty()
-                    if (inspectionError.isNotEmpty()) Text("诊断未完成：$inspectionError", fontSize = 12.sp, color = Tone.warning)
-                } else Text("日常概览不扫描流量表；详细占用请手动诊断。", fontSize = 12.sp, color = Tone.muted)
+                    if (inspectionError.isNotEmpty()) Text("诊断未完成：$inspectionError", style = COUITheme.textStyles.bodyS, color = Tone.warning)
+                } else Text("日常概览不扫描流量表；详细占用请手动诊断。", style = COUITheme.textStyles.bodyS, color = Tone.muted)
                 KeyValue("后台清理", if (failures > 0) "$failures 次失败" else "正常", if (failures > 0) Tone.danger else Tone.success)
                 val error = home.ebpfDetailsError.ifEmpty { detail?.string("resource_error").orEmpty() }
-                if (error.isNotEmpty()) Text(error, fontSize = 13.sp, color = Tone.danger, modifier = Modifier.padding(top = 4.dp))
+                if (error.isNotEmpty()) Text(error, style = COUITheme.textStyles.bodyS, color = Tone.danger, modifier = Modifier.padding(top = 4.dp))
             }
         }
     }
@@ -812,11 +842,11 @@ private fun SubsCard() {
     HomeCard("订阅", tools = {
         SmallAction(if (home.updating) "更新中…" else "全部更新", enabled = !home.updating && !list.isNullOrEmpty()) { home.updateAll() }
     }) {
-        if (home.updateResult.isNotEmpty()) Text(home.updateResult, fontSize = 12.sp,
+        if (home.updateResult.isNotEmpty()) Text(home.updateResult, style = COUITheme.textStyles.bodyS,
             color = if (home.updateResult.startsWith("更新失败")) Tone.danger else Tone.success, modifier = Modifier.padding(bottom = 8.dp))
         when {
-            home.subsError.isNotEmpty() -> Text("无法读取订阅：${home.subsError}", fontSize = 13.sp, color = Tone.danger)
-            list == null -> Text("读取中…", fontSize = 13.sp, color = Tone.muted)
+            home.subsError.isNotEmpty() -> Text("无法读取订阅：${home.subsError}", style = COUITheme.textStyles.bodyS, color = Tone.danger)
+            list == null -> Text("读取中…", style = COUITheme.textStyles.bodyS, color = Tone.muted)
             else -> Column(verticalArrangement = Arrangement.spacedBy(14.dp)) { for (sub in list) SubItem(sub) }
         }
     }
@@ -824,19 +854,20 @@ private fun SubsCard() {
 
 @Composable
 private fun SubItem(sub: SubInfo) {
+    val colors = COUITheme.colorScheme
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(sub.name, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = MiuixTheme.colorScheme.onSurface,
+            Text(sub.name, style = COUITheme.textStyles.headlineXS, color = colors.labelPrimary,
                 maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-            Text("${sub.total} 个节点", fontSize = 12.sp, color = Tone.muted)
+            Text("${sub.total} 个节点", style = COUITheme.textStyles.bodyS, color = Tone.muted)
         }
         sub.ratio?.let { ratio ->
             val color = when {
                 ratio > 0.9 -> Tone.danger
                 ratio > 0.7 -> Tone.warning
-                else -> MiuixTheme.colorScheme.primary
+                else -> colors.primary
             }
-            Box(Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)).background(color.copy(alpha = 0.15f))) {
+            Box(Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)).background(colors.container12)) {
                 Box(Modifier.fillMaxWidth(ratio.toFloat()).fillMaxHeight().clip(RoundedCornerShape(3.dp)).background(color))
             }
         }
@@ -849,34 +880,65 @@ private fun SubItem(sub: SubInfo) {
         }
         Row {
             Text(if (sub.quota > 0) "已用 ${formatBytes(sub.used)} / ${formatBytes(sub.quota)}" else "无流量信息",
-                fontSize = 12.sp, color = Tone.muted, modifier = Modifier.weight(1f))
-            Text(if (sub.expire > 0) "到期 ${formatDate(sub.expire)}" else "长期", fontSize = 12.sp, color = expireColor)
+                style = COUITheme.textStyles.bodyS, color = Tone.muted, modifier = Modifier.weight(1f))
+            Text(if (sub.expire > 0) "到期 ${formatDate(sub.expire)}" else "长期", style = COUITheme.textStyles.bodyS, color = expireColor)
         }
-        Text("更新于 ${formatAgo(sub.updatedAt)}", fontSize = 11.sp, color = Tone.muted)
+        Text("更新于 ${formatAgo(sub.updatedAt)}", style = COUITheme.textStyles.bodyXS, color = Tone.muted)
     }
 }
 
+private data class ShortcutEntry(val icon: ImageVector, val label: String, val onClick: () -> Unit)
+
 @Composable
 private fun Shortcuts(onNavigate: (String) -> Unit) {
-    Row(Modifier.padding(horizontal = 12.dp).padding(bottom = 12.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Shortcut(MiuixIcons.Regular.Link, "连接", Modifier.weight(1f)) { onNavigate("connections") }
-        Shortcut(MiuixIcons.Regular.Notes, "日志", Modifier.weight(1f)) { onNavigate("logs") }
-        Shortcut(MiuixIcons.Regular.Layers, "面板", Modifier.weight(1f)) {
+    val entries = listOf(
+        ShortcutEntry(COUIIcons.Link, "连接") { onNavigate("connections") },
+        ShortcutEntry(COUIIcons.Notes, "日志") { onNavigate("logs") },
+        ShortcutEntry(COUIIcons.Layers, "面板") {
             LiveOverview.feedback.clear()
             Dashboard.open { message -> LiveOverview.feedback.error = message }
+        },
+        ShortcutEntry(COUIIcons.Settings, "内核配置") { onNavigate("profile") },
+    )
+    Card(
+        Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp).fillMaxWidth(),
+        insideMargin = PaddingValues(0.dp),
+    ) {
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val columns = if (maxWidth < 360.dp) 2 else 4
+            Column(Modifier.fillMaxWidth().padding(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                for (row in entries.chunked(columns)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        for (entry in row) Shortcut(entry.icon, entry.label, Modifier.weight(1f), entry.onClick)
+                        repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+                    }
+                }
+            }
         }
-        Shortcut(MiuixIcons.Regular.Settings, "内核配置", Modifier.weight(1f)) { onNavigate("profile") }
     }
 }
 
 @Composable
 private fun Shortcut(icon: ImageVector, label: String, modifier: Modifier, onClick: () -> Unit) {
-    Card(modifier, insideMargin = PaddingValues(vertical = 14.dp), pressFeedbackType = PressFeedbackType.Sink, onClick = onClick) {
+    val colors = COUITheme.colorScheme
+    Button(
+        onClick = onClick,
+        modifier = modifier,
+        cornerRadius = 12.dp,
+        minWidth = 0.dp,
+        colors = ButtonDefaults.buttonColors(
+            color = colors.container4,
+            disabledColor = colors.container4,
+            contentColor = colors.labelPrimary,
+            disabledContentColor = colors.disabledNeutral,
+        ),
+        insideMargin = PaddingValues(horizontal = 4.dp, vertical = 8.dp),
+    ) {
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Box(Modifier.size(40.dp).clip(CircleShape).background(MiuixTheme.colorScheme.primary.copy(alpha = 0.12f)), contentAlignment = Alignment.Center) {
-                Icon(icon, contentDescription = null, tint = MiuixTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
+            Box(Modifier.size(36.dp).clip(CircleShape).background(colors.containerThemeHalftone), contentAlignment = Alignment.Center) {
+                Icon(icon, contentDescription = null, tint = colors.primaryText, modifier = Modifier.size(20.dp))
             }
-            Text(label, fontSize = 12.sp, color = MiuixTheme.colorScheme.onSurface, maxLines = 1)
+            Text(label, style = COUITheme.textStyles.bodyS, color = colors.labelPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }

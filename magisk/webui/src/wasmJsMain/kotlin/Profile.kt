@@ -1,26 +1,25 @@
 package mihomo
 
-// 内核配置：由配置引擎（bridge/config.js）给出字段清单，界面按 Miuix 设置页样式生成。
+// 内核配置：由配置引擎（bridge/config.js）给出字段清单，界面按 COUI 设置页样式生成。
 // 修改先累积为补丁，保存时一次性 patch » 校验 » 写入，并可选择重启服务。
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.background
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -33,17 +32,19 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Add
-import top.yukonga.miuix.kmp.icon.extended.Tune
-import top.yukonga.miuix.kmp.icon.extended.Settings
-import top.yukonga.miuix.kmp.icon.extended.Layers
-import top.yukonga.miuix.kmp.icon.extended.Search
-import top.yukonga.miuix.kmp.icon.extended.Link
-import top.yukonga.miuix.kmp.theme.MiuixTheme
+import io.github.suqi8.coui.kmp.basic.ButtonDefaults
+import io.github.suqi8.coui.kmp.basic.CardListGroup
+import io.github.suqi8.coui.kmp.basic.TextButton
+import io.github.suqi8.coui.kmp.icon.COUIIcons
+import io.github.suqi8.coui.kmp.icon.extended.Add
+import io.github.suqi8.coui.kmp.icon.extended.Layers
+import io.github.suqi8.coui.kmp.icon.extended.Link
+import io.github.suqi8.coui.kmp.icon.extended.Search
+import io.github.suqi8.coui.kmp.icon.extended.Settings
+import io.github.suqi8.coui.kmp.icon.extended.Tune
+import io.github.suqi8.coui.kmp.layout.DialogButtonBar
+import io.github.suqi8.coui.kmp.layout.DialogButtonBarAction
+import io.github.suqi8.coui.kmp.theme.COUITheme
 
 /** 内核配置主页的目录：子页 id、标题、说明。按「流量怎么走」的顺序排列。 */
 private val PROFILE_LISTS = listOf(
@@ -306,7 +307,7 @@ fun ProfilePage(onBack: () -> Unit) {
     val state = ProfileState
     var opened by remember { mutableStateOf<String?>(null) }
     var editing by remember { mutableStateOf<ConfigField?>(null) }
-    var item by remember { mutableStateOf<Pair<String, ConfigItem?>?>(null) }
+    var sheetItem by remember { mutableStateOf<Pair<String, ConfigItem?>?>(null) }
     var node by remember { mutableStateOf<NodeTarget?>(null) }
     var groupTarget by remember { mutableStateOf<GroupTarget?>(null) }
     var ruleTarget by remember { mutableStateOf<RuleTarget?>(null) }
@@ -319,17 +320,23 @@ fun ProfilePage(onBack: () -> Unit) {
     // 订阅、节点、策略组、规则、规则集各自是一个子页，主页只做目录
     val listTitle = PROFILE_LISTS.firstOrNull { it.first == opened }?.second
     BackHandler(enabled = opened != null) { opened = null }
+    val bottomBar: (@Composable RowScope.() -> Unit)? = if (state.dirty) {
+        {
+            ActionButton("撤销", enabled = state.busy.isEmpty()) { state.discard() }
+            ActionButton("保存", primary = true, enabled = state.busy.isEmpty()) { confirmSave = true }
+        }
+    } else null
     Box(Modifier.fillMaxSize()) {
         Page(title = section?.title ?: listTitle ?: "内核配置", subtitle = section?.summary.orEmpty(),
             navigationIcon = { BackIcon(if (opened != null) ({ opened = null }) else onBack) },
-            bottomPadding = if (state.dirty) 88.dp else 0.dp) {
+            bottomBar = bottomBar) {
             banner(state.busy, BannerKind.Progress, "busy")
             banner(state.error, BannerKind.Error, "error")
             banner(state.notice, BannerKind.Success, "notice")
             if (state.source == null) {
                 if (state.busy.isEmpty()) item(key = "empty") {
                     Column {
-                        EmptyState(MiuixIcons.Regular.Tune, "还没有配置，请先运行向导")
+                        EmptyState(COUIIcons.Tune, "还没有配置，请先运行向导")
                         ButtonRow { ActionButton("重新读取", primary = true) { state.load(force = true) } }
                     }
                 }
@@ -340,11 +347,17 @@ fun ProfilePage(onBack: () -> Unit) {
                 "providers" -> {
                     group(null, "providers") {
                         Caption("机场提供的订阅链接，节点会定期自动更新。策略组通过「订阅」选项引用它们。")
-                        for (provider in state.providers) {
-                            val url = provider.fields.firstOrNull { it.id == "url" }?.let { fieldText(it.value) }.orEmpty()
-                            ArrowRow(provider.name, url.ifEmpty { provider.type }, enabled = provider.editable) { item = "provider" to provider }
+                        CardListGroup {
+                            for (provider in state.providers) {
+                                val url = provider.fields.firstOrNull { it.id == "url" }?.let { fieldText(it.value) }.orEmpty()
+                                item(key = provider.name) {
+                                    ArrowRow(provider.name, url.ifEmpty { provider.type }, enabled = provider.editable) { sheetItem = "provider" to provider }
+                                }
+                            }
+                            item(key = "add") {
+                                ArrowRow("添加订阅", "填入机场提供的订阅链接", startIcon = COUIIcons.Add) { sheetItem = "provider" to null }
+                            }
                         }
-                        ArrowRow("添加订阅", "填入机场提供的订阅链接", startIcon = MiuixIcons.Regular.Add) { item = "provider" to null }
                     }
                     return@Page
                 }
@@ -353,11 +366,17 @@ fun ProfilePage(onBack: () -> Unit) {
                 "ruleProviders" -> {
                     group(null, "ruleProviders") {
                         Caption("从网上引用的一组域名或 IP，在规则里用「RULE-SET」类型引用，会定期自动更新。")
-                        for (ruleSet in state.ruleProviders) {
-                            val behavior = ruleSet.fields.firstOrNull { it.id == "behavior" }
-                            ArrowRow(ruleSet.name, behavior?.let { fieldDisplay(it, it.value) }, enabled = ruleSet.editable) { item = "ruleProvider" to ruleSet }
+                        CardListGroup {
+                            for (ruleSet in state.ruleProviders) {
+                                val behavior = ruleSet.fields.firstOrNull { it.id == "behavior" }
+                                item(key = ruleSet.name) {
+                                    ArrowRow(ruleSet.name, behavior?.let { fieldDisplay(it, it.value) }, enabled = ruleSet.editable) { sheetItem = "ruleProvider" to ruleSet }
+                                }
+                            }
+                            item(key = "add") {
+                                ArrowRow("添加规则集", "从网上引用一组域名或 IP 规则", startIcon = COUIIcons.Add) { sheetItem = "ruleProvider" to null }
+                            }
                         }
-                        ArrowRow("添加规则集", "从网上引用一组域名或 IP 规则", startIcon = MiuixIcons.Regular.Add) { item = "ruleProvider" to null }
                     }
                     return@Page
                 }
@@ -365,7 +384,11 @@ fun ProfilePage(onBack: () -> Unit) {
             if (section != null) {
                 group(null, "section:${section.id}") {
                     if (!section.available) Caption("当前配置还没有开启透明代理，请先在「设置 › 重新运行向导」里完成本机优化。", Tone.warning)
-                    else for (field in section.fields) ConfigFieldRow(field, state.value(field)) { editing = field }
+                    else CardListGroup {
+                        for (field in section.fields) item(key = field.id) {
+                            ConfigFieldRow(field, state.value(field)) { editing = field }
+                        }
+                    }
                 }
                 return@Page
             }
@@ -382,37 +405,30 @@ fun ProfilePage(onBack: () -> Unit) {
                     "rules" to "${state.ruleRows.size} 条" + if (state.rulesDirty) " · 已修改" else "",
                     "ruleProviders" to "${state.ruleProviders.size} 个",
                 )
-                for ((id, title, summary) in PROFILE_LISTS.map { Triple(it.first, it.second, it.third) }) {
-                    ArrowRow(title, summary, value = counts[id]) { opened = id }
+                CardListGroup {
+                    for ((id, title, summary) in PROFILE_LISTS) {
+                        item(key = id) { ArrowRow(title, summary, value = counts[id]) { opened = id } }
+                    }
                 }
             }
             group("高级设置", "sections") {
-                for (s in state.sections) {
-                    val icon = when (s.id) {
-                        "basic" -> MiuixIcons.Regular.Settings
-                        "controller" -> MiuixIcons.Regular.Layers
-                        "dns" -> MiuixIcons.Regular.Search
-                        else -> MiuixIcons.Regular.Link
+                CardListGroup {
+                    for (s in state.sections) {
+                        val icon = when (s.id) {
+                            "basic" -> COUIIcons.Settings
+                            "controller" -> COUIIcons.Layers
+                            "dns" -> COUIIcons.Search
+                            else -> COUIIcons.Link
+                        }
+                        item(key = s.id) { ArrowRow(s.title, s.summary, startIcon = icon) { opened = s.id } }
                     }
-                    ArrowRow(s.title, s.summary, startIcon = icon) { opened = s.id }
                 }
             }
             item(key = "hint") { Caption("改动会先暂存，点底部「保存」后才写入配置。") }
         }
-        if (state.dirty) {
-            Row(
-                Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(MiuixTheme.colorScheme.surface)
-                    .padding(horizontal = 12.dp, vertical = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                TextButton("撤销", onClick = { state.discard() }, enabled = state.busy.isEmpty(), modifier = Modifier.weight(1f))
-                TextButton("保存", onClick = { confirmSave = true }, enabled = state.busy.isEmpty(), modifier = Modifier.weight(1f),
-                    colors = ButtonDefaults.textButtonColorsPrimary())
-            }
-        }
     }
     FieldEditor(editing, onDismiss = { editing = null }) { field, value -> state.set(field, value); editing = null }
-    ItemSheet(item, onDismiss = { item = null })
+    ItemSheet(sheetItem, onDismiss = { sheetItem = null })
     NodeSheet(node, onDismiss = { node = null })
     NodePasteSheet(paste, onDismiss = { paste = false })
     GroupSheet(groupTarget, onDismiss = { groupTarget = null })
@@ -441,14 +457,18 @@ internal fun applyNotice(result: JsonObject, mode: ApplyMode): String = when {
 @Composable
 internal fun SaveDialog(show: Boolean, onDismiss: () -> Unit, onSave: (ApplyMode) -> Unit) {
     Dialog(show = show, title = "保存配置", summary = "保存前会先校验配置，失败时不会写入。立即生效时内核原地重载配置，不重启进程；改了控制器地址或密钥时会自动改为重启。",
-        onDismissRequest = onDismiss) {
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            TextButton("保存并立即生效", onClick = { onSave(ApplyMode.RELOAD) }, modifier = Modifier.fillMaxWidth(),
-                colors = ButtonDefaults.textButtonColorsPrimary())
-            TextButton("保存并重启服务", onClick = { onSave(ApplyMode.RESTART) }, modifier = Modifier.fillMaxWidth())
-            TextButton("仅保存", onClick = { onSave(ApplyMode.SAVE) }, modifier = Modifier.fillMaxWidth())
-            TextButton("取消", onClick = onDismiss, modifier = Modifier.fillMaxWidth())
-        }
+        onDismissRequest = onDismiss, body = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                TextButton("保存并立即生效", onClick = { onSave(ApplyMode.RELOAD) }, modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.textButtonColorsPrimary())
+                TextButton("保存并重启服务", onClick = { onSave(ApplyMode.RESTART) }, modifier = Modifier.fillMaxWidth())
+                TextButton("仅保存", onClick = { onSave(ApplyMode.SAVE) }, modifier = Modifier.fillMaxWidth())
+            }
+        }) {
+        DialogButtonBar(
+            negative = DialogButtonBarAction("取消", onClick = onDismiss),
+            positive = null,
+        )
     }
 }
 
@@ -523,22 +543,23 @@ private fun ItemSheet(target: Pair<String, ConfigItem?>?, onDismiss: () -> Unit)
     }, onDismissRequest = onDismiss) {
         Column(Modifier.fillMaxWidth().padding(bottom = 16.dp)) {
             if (existing == null) InputField("名称", name) { name = it; error = "" }
-            top.yukonga.miuix.kmp.basic.Card(Modifier.padding(top = 12.dp),
-                colors = top.yukonga.miuix.kmp.basic.CardDefaults.defaultColors(color = MiuixTheme.colorScheme.secondaryContainer)) {
-                for (field in fields) {
-                    val value = values[field.id] ?: field.value
-                    when (field.type) {
-                        "bool" -> SwitchRow(field.label, (value as? JsonPrimitive)?.booleanOrNull
-                            ?: ((field.default as? JsonPrimitive)?.booleanOrNull ?: false)) { values = values + (field.id to JsonPrimitive(it)) }
-                        "enum", "policy" -> {
-                            val options = if (field.type == "policy") field.choices.map { it to it } else field.options
-                            val currentId = (value as? JsonPrimitive)?.contentOrNull ?: (field.default as? JsonPrimitive)?.contentOrNull
-                            DropdownRow(field.label, options.map { it.second }, options.indexOfFirst { it.first == currentId }.coerceAtLeast(0)) {
-                                values = values + (field.id to JsonPrimitive(options[it].first))
+            SheetCard {
+                CardListGroup {
+                    for (field in fields) item(key = field.id) {
+                        val value = values[field.id] ?: field.value
+                        when (field.type) {
+                            "bool" -> SwitchRow(field.label, (value as? JsonPrimitive)?.booleanOrNull
+                                ?: ((field.default as? JsonPrimitive)?.booleanOrNull ?: false)) { values = values + (field.id to JsonPrimitive(it)) }
+                            "enum", "policy" -> {
+                                val options = if (field.type == "policy") field.choices.map { it to it } else field.options
+                                val currentId = (value as? JsonPrimitive)?.contentOrNull ?: (field.default as? JsonPrimitive)?.contentOrNull
+                                DropdownRow(field.label, options.map { it.second }, options.indexOfFirst { it.first == currentId }.coerceAtLeast(0)) {
+                                    values = values + (field.id to JsonPrimitive(options[it].first))
+                                }
                             }
-                        }
-                        else -> ArrowRow(field.label, value = if (field.type == "url") fieldText(value).ifEmpty { "未设置" } else fieldDisplay(field, value)) {
-                            editing = field
+                            else -> ArrowRow(field.label, value = if (field.type == "url") fieldText(value).ifEmpty { "未设置" } else fieldDisplay(field, value)) {
+                                editing = field
+                            }
                         }
                     }
                 }
@@ -547,8 +568,12 @@ private fun ItemSheet(target: Pair<String, ConfigItem?>?, onDismiss: () -> Unit)
             if (error.isNotEmpty()) Caption(error, Tone.danger)
             Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (existing != null) TextButton("删除", onClick = { confirmDelete = true }, enabled = !existing.used,
-                    modifier = Modifier.weight(1f), colors = ButtonDefaults.textButtonColors(textColor = MiuixTheme.colorScheme.error))
-                TextButton("完成", modifier = Modifier.weight(1f), colors = ButtonDefaults.textButtonColorsPrimary(), onClick = {
+                    modifier = Modifier.weight(1f), minWidth = 0.dp,
+                    insideMargin = PaddingValues(horizontal = 8.dp, vertical = 12.dp),
+                    colors = ButtonDefaults.textButtonColors(textColor = COUITheme.colorScheme.error))
+                TextButton("完成", modifier = Modifier.weight(1f), minWidth = 0.dp,
+                    insideMargin = PaddingValues(horizontal = 8.dp, vertical = 12.dp),
+                    colors = ButtonDefaults.textButtonColorsPrimary(), onClick = {
                     val itemName = existing?.name ?: name.trim()
                     when {
                         itemName.isEmpty() -> error = "请填写名称"

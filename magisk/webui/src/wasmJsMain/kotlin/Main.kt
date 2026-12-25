@@ -3,60 +3,89 @@
 package mihomo
 
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.runtime.mutableStateMapOf
-import androidx.compose.runtime.snapshotFlow
-import androidx.compose.ui.layout.layout
+import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
-import androidx.compose.ui.input.nestedscroll.NestedScrollSource
-import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.pointerInput
-import kotlin.math.abs
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toComposeImageBitmap
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalFontFamilyResolver
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.platform.Font
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.ComposeViewport
+import io.github.suqi8.coui.kmp.basic.ButtonDefaults
+import io.github.suqi8.coui.kmp.basic.Card
+import io.github.suqi8.coui.kmp.basic.CircularProgressIndicator
+import io.github.suqi8.coui.kmp.basic.FloatingNavigationBar
+import io.github.suqi8.coui.kmp.basic.FloatingNavigationBarDefaults
+import io.github.suqi8.coui.kmp.basic.FloatingNavigationBarItem
+import io.github.suqi8.coui.kmp.basic.FloatingNavigationBarScrim
+import io.github.suqi8.coui.kmp.basic.NavigationRail
+import io.github.suqi8.coui.kmp.basic.NavigationRailItem
+import io.github.suqi8.coui.kmp.basic.Scaffold
+import io.github.suqi8.coui.kmp.basic.Text
+import io.github.suqi8.coui.kmp.basic.TextButton
+import io.github.suqi8.coui.kmp.effect.LocalCOUIMaterialEffectEnabled
+import io.github.suqi8.coui.kmp.icon.COUIIcons
+import io.github.suqi8.coui.kmp.icon.extended.File
+import io.github.suqi8.coui.kmp.icon.extended.Home
+import io.github.suqi8.coui.kmp.icon.extended.Layers
+import io.github.suqi8.coui.kmp.icon.extended.Link
+import io.github.suqi8.coui.kmp.icon.extended.Notes
+import io.github.suqi8.coui.kmp.icon.extended.SearchDevice
+import io.github.suqi8.coui.kmp.icon.extended.Settings
+import io.github.suqi8.coui.kmp.icon.extended.Tune
+import io.github.suqi8.coui.kmp.theme.COUITheme
+import io.github.suqi8.coui.kmp.theme.darkColorScheme
+import io.github.suqi8.coui.kmp.theme.defaultTextStyles
+import io.github.suqi8.coui.kmp.theme.lightColorScheme
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
+import kotlin.io.encoding.Base64
+import kotlin.math.abs
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Semaphore
@@ -70,24 +99,6 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import mihomo.resources.Res
-import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
-import top.yukonga.miuix.kmp.basic.NavigationBar
-import top.yukonga.miuix.kmp.basic.NavigationBarItem
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Home
-import top.yukonga.miuix.kmp.icon.extended.SearchDevice
-import top.yukonga.miuix.kmp.icon.extended.Settings
-import top.yukonga.miuix.kmp.icon.extended.Tune
-import top.yukonga.miuix.kmp.theme.MiuixTheme
-import top.yukonga.miuix.kmp.theme.darkColorScheme
-import top.yukonga.miuix.kmp.theme.defaultTextStyles
-import top.yukonga.miuix.kmp.theme.lightColorScheme
-import kotlin.coroutines.resume
-import kotlin.coroutines.resumeWithException
-import kotlin.io.encoding.Base64
 
 // ---------------- 后台桥接 ----------------
 
@@ -186,9 +197,9 @@ fun AppIcon(packageName: String, label: String, modifier: Modifier = Modifier, l
     if (bitmap != null) {
         Image(bitmap, label, modifier.size(40.dp).clip(RoundedCornerShape(10.dp)))
     } else {
-        Box(modifier.size(40.dp).clip(RoundedCornerShape(10.dp)).background(MiuixTheme.colorScheme.secondaryContainer),
+        Box(modifier.size(40.dp).clip(RoundedCornerShape(10.dp)).background(COUITheme.colorScheme.containerThemeHalftone),
             contentAlignment = Alignment.Center) {
-            Text(label.take(1).ifEmpty { "?" }, color = MiuixTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+            Text(label.take(1).ifEmpty { "?" }, color = COUITheme.colorScheme.primaryText, fontWeight = FontWeight.Bold)
         }
     }
 }
@@ -212,7 +223,7 @@ private class Navigator {
 
     fun go(route: String) {
         when {
-            route in tabs.map { it.first } -> { stack.clear(); tab = route }
+            tabs.any { it.first == route } -> { stack.clear(); tab = route }
             route in subPages && stack.lastOrNull() != route -> stack.add(route)
         }
     }
@@ -252,33 +263,46 @@ private fun MihomoApp() {
     // 子页面或非首页标签时，返回键先回上一级；在首页且无弹窗时交给 WebUI 关闭。
     val levels = navigator.stack.size + if (navigator.tab != "home") 1 else 0
     BackHandler(enabled = phase == "app" && levels > 0, levels = levels) { navigator.back() }
-    Box(Modifier.fillMaxSize().background(MiuixTheme.colorScheme.surface)) {
-        when (phase) {
-            "checking" -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(size = 28.dp, strokeWidth = 3.dp)
+    // 根 Scaffold 提供 COUI 弹层宿主：底部弹窗、对话框与下拉菜单都在同一个组合树里渲染，
+    // 关闭后不会像平台窗口弹层那样留下失效的无障碍树。
+    Scaffold(
+        modifier = Modifier.fillMaxSize(),
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        containerColor = COUITheme.colorScheme.backgroundWithCard,
+    ) { contentPadding ->
+        Box(Modifier.fillMaxSize().padding(contentPadding)) {
+            when (phase) {
+                "checking" -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(size = 28.dp, strokeWidth = 3.dp)
+                }
+                "error" -> Box(Modifier.fillMaxSize().padding(16.dp), contentAlignment = Alignment.Center) {
+                    Card(Modifier.widthIn(max = 480.dp).fillMaxWidth(), insideMargin = PaddingValues(24.dp)) {
+                        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Text("无法连接后台", style = COUITheme.textStyles.headlineM)
+                            Text(startupError, style = COUITheme.textStyles.bodyM, color = Tone.muted)
+                            TextButton("重试", onClick = { phase = "checking"; attempt++ }, modifier = Modifier.fillMaxWidth(),
+                                colors = ButtonDefaults.textButtonColorsPrimary())
+                            TextButton("直接进入", onClick = { phase = "app" }, modifier = Modifier.fillMaxWidth())
+                        }
+                    }
+                }
+                "wizard" -> SetupWizard(firstRun = true) { phase = "app"; navigator.go("home"); LiveOverview.invalidate() }
+                else -> AppShell(navigator)
             }
-            "error" -> Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
-                horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("无法连接后台", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = MiuixTheme.colorScheme.onSurface)
-                Text(startupError, fontSize = 14.sp, color = Tone.muted)
-                TextButton("重试", onClick = { phase = "checking"; attempt++ }, modifier = Modifier.fillMaxWidth())
-                TextButton("直接进入", onClick = { phase = "app" }, modifier = Modifier.fillMaxWidth())
-            }
-            "wizard" -> SetupWizard(firstRun = true) { phase = "app"; navigator.go("home"); LiveOverview.invalidate() }
-            else -> AppShell(navigator)
         }
     }
 }
 
-private val SidebarWidth = 216.dp
-private val SidebarGap = 12.dp
-private val SidebarTotalWidth = SidebarWidth + SidebarGap * 2
+private val RailWidth = 104.dp
+private val tabIcons = listOf(COUIIcons.Home, COUIIcons.Tune, COUIIcons.SearchDevice, COUIIcons.Settings)
+private val railLinks = tabs + listOf("connections" to "连接", "logs" to "日志", "tailscale" to "Tailscale", "webui" to "网页管理", "enhanced" to "设备控制")
+private val railIcons = tabIcons + listOf(COUIIcons.Link, COUIIcons.Notes, COUIIcons.Layers, COUIIcons.File, COUIIcons.Tune)
 
 @Composable
 private fun AppShell(navigator: Navigator) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val wide = maxWidth >= 1000.dp
-        val contentWidth = if (wide) (maxWidth - SidebarTotalWidth).coerceAtMost(1240.dp) else maxWidth.coerceAtMost(720.dp)
+        val contentWidth = if (wide) (maxWidth - RailWidth).coerceAtMost(1240.dp) else maxWidth.coerceAtMost(720.dp)
         CompositionLocalProvider(LocalWideLayout provides wide, LocalPageWidth provides contentWidth) {
             // 首页的网速、出口、eBPF、订阅在 WebUI 打开期间一直在后台更新，切回首页直接显示，历史曲线不丢
             LaunchedEffect(Unit) { LiveHome.run() }
@@ -292,29 +316,18 @@ private fun AppShell(navigator: Navigator) {
 
 @Composable
 private fun DesktopNavigation(navigator: Navigator) {
-    val links = tabs + listOf("connections" to "连接", "logs" to "日志", "tailscale" to "Tailscale", "webui" to "网页管理", "enhanced" to "设备控制")
-    // 横屏 / 宽屏侧边栏：与 Miuix 卡片一致，留出外边距并保留 16dp 圆角
-    Box(Modifier.width(SidebarTotalWidth).fillMaxHeight().padding(SidebarGap)) {
-        Card(Modifier.fillMaxSize()) {
-            Column(Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("mihomo", fontWeight = FontWeight.Bold, fontSize = 26.sp, color = MiuixTheme.colorScheme.primary,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 20.dp))
-                Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    for ((route, title) in links) {
-                        val selected = navigator.current == route
-                        Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
-                            .background(if (selected) MiuixTheme.colorScheme.primary.copy(alpha = 0.12f) else androidx.compose.ui.graphics.Color.Transparent)
-                            .clickable(role = androidx.compose.ui.semantics.Role.Button) { navigator.go(route) }
-                            .padding(horizontal = 16.dp, vertical = 14.dp)) {
-                            Text(title, fontSize = 15.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                                color = if (selected) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurface)
-                        }
-                    }
-                }
-                Text("本机 · 局域网 · Tailnet", fontSize = 12.sp, color = Tone.muted, modifier = Modifier.padding(12.dp))
-            }
+    NavigationRail(
+        modifier = Modifier.width(RailWidth), minWidth = RailWidth,
+        defaultWindowInsetsPadding = false, showDivider = false,
+        header = {
+            Text("mihomo", style = COUITheme.textStyles.headlineS, color = COUITheme.colorScheme.primaryText)
+            Text("本机 · 局域网 · Tailnet", style = COUITheme.textStyles.bodyXS, color = Tone.muted,
+                textAlign = TextAlign.Center, modifier = Modifier.padding(8.dp))
+        },
+    ) {
+        railLinks.forEachIndexed { index, (route, title) ->
+            NavigationRailItem(selected = navigator.current == route, onClick = { navigator.go(route) },
+                icon = railIcons[index], label = title)
         }
     }
 }
@@ -335,7 +348,7 @@ private val HiddenLayout = Modifier.layout { _, constraints -> layout(constraint
 
 @Composable
 private fun AppContent(navigator: Navigator, wide: Boolean) {
-    // 窄屏：三个主标签放在横向分页器里，可左右滑动切换；访问过的标签常驻，切换时不再重建整页。
+    // 窄屏：四个主标签放在横向分页器里，可左右滑动切换；访问过的标签常驻，切换时不再重建整页。
     // 子页面盖在上面显示，返回时主标签原样还在（滚动位置、已读数据都保留）。
     val pager = rememberPagerState(initialPage = tabs.indexOfFirst { it.first == navigator.tab }.coerceAtLeast(0)) { tabs.size }
     val visited = remember { mutableStateMapOf<Int, Boolean>() }
@@ -345,6 +358,8 @@ private fun AppContent(navigator: Navigator, wide: Boolean) {
             if (target >= 0 && target != pager.targetPage) pager.animateScrollToPage(target)
         }
         LaunchedEffect(pager) {
+            // 宽屏期间侧栏能独立切换标签，订阅前先与导航状态对齐。
+            pager.scrollToPage(tabs.indexOfFirst { it.first == navigator.tab })
             snapshotFlow { pager.settledPage }.collect { page ->
                 if (navigator.tab != tabs[page].first) navigator.tab = tabs[page].first
             }
@@ -361,8 +376,8 @@ private fun AppContent(navigator: Navigator, wide: Boolean) {
             }
         }
     }
-    Column(Modifier.fillMaxSize()) {
-        Box(Modifier.weight(1f).fillMaxWidth()) {
+    Box(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxSize()) {
             val route = navigator.current
             val back: () -> Unit = { navigator.back() }
             val inTab = navigator.stack.isEmpty()
@@ -386,9 +401,12 @@ private fun AppContent(navigator: Navigator, wide: Boolean) {
                         val near = index == pager.currentPage || index == pager.targetPage
                         LaunchedEffect(near) { if (near) visited[index] = true }
                         if (near || visited[index] == true) {
-                            CompositionLocalProvider(LocalPageActive provides (inTab && pager.settledPage == index)) { TabPage(index, navigator) }
+                            CompositionLocalProvider(
+                                LocalPageActive provides (inTab && pager.settledPage == index),
+                                LocalTabBarInset provides (FloatingNavigationBarDefaults.Height + FloatingNavigationBarDefaults.VerticalOutSidePadding),
+                            ) { TabPage(index, navigator) }
                         } else {
-                            Box(Modifier.fillMaxSize().background(MiuixTheme.colorScheme.surface))
+                            Box(Modifier.fillMaxSize().background(COUITheme.colorScheme.backgroundWithCard))
                         }
                     }
                 }
@@ -418,10 +436,11 @@ private fun AppContent(navigator: Navigator, wide: Boolean) {
             }
         }
         if (!wide && navigator.stack.isEmpty()) {
-            NavigationBar(defaultWindowInsetsPadding = false) {
-                val icons = listOf(MiuixIcons.Regular.Home, MiuixIcons.Regular.Tune, MiuixIcons.Regular.SearchDevice, MiuixIcons.Regular.Settings)
+            FloatingNavigationBarScrim(Modifier.align(Alignment.BottomCenter), color = COUITheme.colorScheme.backgroundWithCard)
+            FloatingNavigationBar(Modifier.align(Alignment.BottomCenter), defaultWindowInsetsPadding = false) {
                 tabs.forEachIndexed { index, (route, title) ->
-                    NavigationBarItem(selected = navigator.tab == route, onClick = { navigator.go(route) }, icon = icons[index], label = title)
+                    FloatingNavigationBarItem(selected = navigator.tab == route, onClick = { navigator.go(route) },
+                        icon = tabIcons[index], label = title)
                 }
             }
         }
@@ -447,32 +466,33 @@ fun main() {
         family?.let { loaded ->
             val dark = isSystemInDarkTheme()
             val colors = remember(dark) { if (dark) darkColorScheme() else lightColorScheme() }
-            // 文字颜色要跟随主题：输入框直接使用 textStyles 的颜色，不给颜色时深色模式下是黑字
-            val styles = remember(loaded, colors) {
+            val styles = remember(loaded) {
                 val defaults = defaultTextStyles()
-                val ink = colors.onBackground
                 defaults.copy(
-                    main = defaults.main.copy(fontFamily = loaded, color = ink),
-                    paragraph = defaults.paragraph.copy(fontFamily = loaded, color = ink),
-                    body1 = defaults.body1.copy(fontFamily = loaded, color = ink),
-                    body2 = defaults.body2.copy(fontFamily = loaded, color = ink),
-                    // 按钮文字颜色由按钮按底色决定（主按钮白字），这里只换字体
-                    button = defaults.button.copy(fontFamily = loaded),
-                    footnote1 = defaults.footnote1.copy(fontFamily = loaded, color = ink),
-                    footnote2 = defaults.footnote2.copy(fontFamily = loaded, color = ink),
-                    headline1 = defaults.headline1.copy(fontFamily = loaded, color = ink),
-                    headline2 = defaults.headline2.copy(fontFamily = loaded, color = ink),
-                    subtitle = defaults.subtitle.copy(fontFamily = loaded, color = ink),
-                    title1 = defaults.title1.copy(fontFamily = loaded, color = ink),
-                    title2 = defaults.title2.copy(fontFamily = loaded, color = ink),
-                    title3 = defaults.title3.copy(fontFamily = loaded, color = ink),
-                    title4 = defaults.title4.copy(fontFamily = loaded, color = ink),
+                    displayL = defaults.displayL.copy(fontFamily = loaded),
+                    display = defaults.display.copy(fontFamily = loaded),
+                    displayM = defaults.displayM.copy(fontFamily = loaded),
+                    displayS = defaults.displayS.copy(fontFamily = loaded),
+                    displayXS = defaults.displayXS.copy(fontFamily = loaded),
+                    headlineL = defaults.headlineL.copy(fontFamily = loaded),
+                    headlineM = defaults.headlineM.copy(fontFamily = loaded),
+                    headlineS = defaults.headlineS.copy(fontFamily = loaded),
+                    headlineXS = defaults.headlineXS.copy(fontFamily = loaded),
+                    bodyXL = defaults.bodyXL.copy(fontFamily = loaded),
+                    bodyL = defaults.bodyL.copy(fontFamily = loaded),
+                    bodyM = defaults.bodyM.copy(fontFamily = loaded),
+                    bodyS = defaults.bodyS.copy(fontFamily = loaded),
+                    bodyXS = defaults.bodyXS.copy(fontFamily = loaded),
+                    buttonL = defaults.buttonL.copy(fontFamily = loaded),
+                    buttonM = defaults.buttonM.copy(fontFamily = loaded),
+                    buttonS = defaults.buttonS.copy(fontFamily = loaded),
+                    description = defaults.description.copy(fontFamily = loaded),
+                    caption = defaults.caption.copy(fontFamily = loaded),
+                    tag = defaults.tag.copy(fontFamily = loaded),
                 )
             }
-            MiuixTheme(colors = colors, textStyles = styles) {
-                CompositionLocalProvider {
-                    MihomoApp()
-                }
+            COUITheme(colors = colors, textStyles = styles) {
+                CompositionLocalProvider(LocalCOUIMaterialEffectEnabled provides false) { MihomoApp() }
             }
         }
     }

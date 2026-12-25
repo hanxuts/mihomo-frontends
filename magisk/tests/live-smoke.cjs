@@ -47,7 +47,7 @@ function previewBackend(options) {
       if (method !== 'GET') {
         mock.writes.push({ operation, payload });
         response = { ok: false, error: 'Smoke test forbids controller writes' };
-      } else if (['/proxies', '/connections', '/version', '/connections/summary', '/overview', '/ebpf/summary', '/ebpf'].includes(endpoint)) {
+      } else if (['/proxies', '/providers/proxies', '/connections', '/version', '/connections/summary', '/overview', '/ebpf/summary', '/ebpf'].includes(endpoint)) {
         mock.reads[endpoint] = (mock.reads[endpoint] || 0) + 1;
         if (mock.hold[endpoint]) {
           delete mock.hold[endpoint];
@@ -60,6 +60,8 @@ function previewBackend(options) {
           response = { ok: false, error: `mock ${endpoint} refresh failed` };
         } else if (endpoint === '/proxies') {
           response = { ok: true, data: { proxies } };
+        } else if (endpoint === '/providers/proxies') {
+          response = { ok: true, data: { providers: {} } };
         } else if (endpoint === '/connections') {
           response = { ok: true, data: {
             connections: connections.map(connection => ({ ...connection, upload: connection.upload + mock.reads[endpoint] })),
@@ -134,8 +136,25 @@ async function installRoutes(context, external, missing, backendOptions = {}) {
   }
 }
 
+function escapeRegExp(text) {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function duplicateNamePattern(name) {
+  const escaped = escapeRegExp(name);
+  return new RegExp(`^${escaped}(?:\\s+${escaped})*$`);
+}
+
+function qaNamePattern(name) {
+  return new RegExp(`(?:^|\\s)${escapeRegExp(name)}(?=\\s|$)`);
+}
+
 const button = (page, name) => page.getByRole('button', { name, exact: true });
-const node = (page, name) => page.getByRole('button', { name: new RegExp(`^Q ${name}(?: |$)`) });
+// 列表行可能可点击（Role.Button）也可能只读/禁用（纯文本）：统一按唯一 QA 名称找真实行，不依赖头像首字母 Q。
+// Compose 会把多段文本拼进同一个语义节点的 textContent（如 "QQA-SELECTOR手动…"），所以角色名优先、文本兜底不用空白边界。
+const node = (page, name) => page.getByRole('button', { name: qaNamePattern(name) })
+  .or(page.getByText(new RegExp(escapeRegExp(name))));
+const connection = (page, index) => page.getByText(qaNamePattern(`qa-conn-${String(index).padStart(4, '0')}.invalid:443`));
 
 async function until(check, description, timeout = 12000) {
   const deadline = Date.now() + timeout;
@@ -146,11 +165,118 @@ async function until(check, description, timeout = 12000) {
   throw new Error(`Timed out: ${description}`);
 }
 
+async function pickBox(page, locator, { bottom = 0, top = 0 } = {}) {
+  const viewport = page.viewportSize();
+  const count = await locator.count().catch(() => 0);
+  for (let index = 0; index < count; index++) {
+    const item = locator.nth(index);
+    if (!(await item.isVisible().catch(() => false))) continue;
+    const box = await item.boundingBox().catch(() => null);
+    if (!box || box.width <= 0 || box.height <= 0) continue;
+    const visibleWidth = Math.min(box.x + box.width, viewport.width) - Math.max(box.x, 0);
+    if (visibleWidth < Math.min(box.width, 8)) continue;
+    if (box.y < top || box.y + box.height > viewport.height - bottom) continue;
+    return { locator: item, box };
+  }
+  return null;
+}
+
+async function waitForBox(page, locator, { bottom = 0, top = 0, timeout = 12000, description = 'element' } = {}) {
+  const deadline = Date.now() + timeout;
+  while (Date.now() < deadline) {
+    const found = await pickBox(page, locator, { bottom, top });
+    if (found) return found;
+    await page.waitForTimeout(100);
+  }
+  throw new Error(`Timed out waiting for visible ${description}`);
+}
+
+async function pickNavBox(page, locator) {
+  const viewport = page.viewportSize();
+  const count = await locator.count().catch(() => 0);
+  for (let index = 0; index < count; index++) {
+    const item = locator.nth(index);
+    if (!(await item.isVisible().catch(() => false))) continue;
+    const box = await item.boundingBox().catch(() => null);
+    if (!box || box.width <= 0 || box.height <= 0) continue;
+    const centerX = box.x + box.width / 2;
+    const centerY = box.y + box.height / 2;
+    if (centerX < 0 || centerX > viewport.width) continue;
+    if (centerY < viewport.height - 150 && centerX > 115) continue;
+    return { locator: item, box };
+  }
+  return null;
+}
+
+async function findNavigation(page, name) {
+  const pattern = duplicateNamePattern(name);
+  const selected = await pickNavBox(page, page.getByRole('tab', { name: pattern }));
+  if (selected) return selected;
+  const clickable = await pickNavBox(page, page.getByRole('button', { name: pattern }));
+  if (clickable) return clickable;
+  const label = await pickNavBox(page, page.getByText(pattern));
+  if (!label) return null;
+  const ancestor = label.locator.locator('xpath=ancestor-or-self::*[@role="tab" or @role="button" or @tabindex][1]');
+  if (await ancestor.count().catch(() => 0)) {
+    const clickableAncestor = await pickNavBox(page, ancestor);
+    if (clickableAncestor) return clickableAncestor;
+  }
+  return label;
+}
+
+async function navigationTarget(page, name, timeout = 20000) {
+  const deadline = Date.now() + timeout;
+  while (Date.now() < deadline) {
+    const found = await findNavigation(page, name);
+    if (found) return found;
+    await page.waitForTimeout(100);
+  }
+  throw new Error(`Navigation item not found: ${name}`);
+}
+
+async function hasFloatingNav(page) {
+  const viewport = page.viewportSize();
+  const tabs = page.getByRole('tab');
+  const count = await tabs.count().catch(() => 0);
+  for (let index = 0; index < count; index++) {
+    const item = tabs.nth(index);
+    if (!(await item.isVisible().catch(() => false))) continue;
+    const box = await item.boundingBox().catch(() => null);
+    if (box && box.width > 0 && box.height > 0 && box.y + box.height / 2 > viewport.height - 160) return true;
+  }
+  for (const name of ['首页', '代理', '设备', '设置']) {
+    const found = await findNavigation(page, name);
+    if (found && found.box.y + found.box.height / 2 > viewport.height - 160) return true;
+  }
+  return false;
+}
+
+async function safeBottom(page, fallback = 0) {
+  return await hasFloatingNav(page) ? 90 : fallback;
+}
+
+async function clickBox(page, box) {
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+}
+
 async function click(page, target) {
-  await target.waitFor({ state: 'visible' });
-  await until(() => target.isEnabled(), 'control enabled');
-  await target.click({ force: true });
-  await page.waitForTimeout(180);
+  const deadline = Date.now() + 12000;
+  while (Date.now() < deadline) {
+    const found = await pickBox(page, target, { bottom: await safeBottom(page) });
+    if (found) {
+      await clickBox(page, found.box);
+      await page.waitForTimeout(180);
+      return;
+    }
+    await page.waitForTimeout(100);
+  }
+  throw new Error(`Click target not visible in current page: ${target}`);
+}
+
+async function go(page, name) {
+  const target = await navigationTarget(page, name);
+  await clickBox(page, target.box);
+  await page.waitForTimeout(300);
 }
 
 async function wheel(page, amount) {
@@ -160,17 +286,21 @@ async function wheel(page, amount) {
 }
 
 async function seek(page, target, amount, attempts = 12) {
+  const bottom = await safeBottom(page);
   for (let attempt = 0; attempt < attempts; attempt++) {
-    if (await target.isVisible()) {
-      const bounds = await target.boundingBox();
-      if (bounds) {
-        const midY = bounds.y + bounds.height / 2;
-        if (bounds.y >= 80 && midY < page.viewportSize().height - 8) return;
-      }
-    }
+    const found = await pickBox(page, target, { bottom });
+    if (found) return found;
     await wheel(page, amount);
   }
   throw new Error(`Scroll target not in viewport: ${target}`);
+}
+
+async function waitForText(page, text, timeout = 12000) {
+  return waitForBox(page, page.getByText(text, { exact: true }), {
+    bottom: await safeBottom(page),
+    timeout,
+    description: text,
+  });
 }
 
 async function assertNoWrites(page) {
@@ -178,18 +308,54 @@ async function assertNoWrites(page) {
 }
 
 async function tryDisabled(page, target) {
-  await target.waitFor({ state: 'visible' });
-  const bounds = await target.boundingBox();
-  assert.ok(bounds && bounds.width > 0 && bounds.height > 0, 'disabled control must remain rendered');
-  await page.mouse.click(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
+  const found = await waitForBox(page, target, {
+    bottom: await safeBottom(page),
+    timeout: 5000,
+    description: 'disabled control',
+  }).catch(() => null);
+  assert.ok(found && found.box.width > 0 && found.box.height > 0, 'disabled control must remain rendered');
+  await clickBox(page, found.box);
   await page.waitForTimeout(150);
   await assertNoWrites(page);
 }
 
+async function nodeActionable(page, name) {
+  const matches = page.getByRole('button', { name: qaNamePattern(name) });
+  const roleMatch = await pickBox(page, matches, { bottom: 0 });
+  if (roleMatch) return (await roleMatch.locator.getAttribute('aria-disabled')) !== 'true';
+  const text = page.getByText(new RegExp(escapeRegExp(name)));
+  const found = await pickBox(page, text, { bottom: 0 });
+  if (!found) return false;
+  const clickable = found.locator.locator('xpath=ancestor-or-self::*[@role="button" or @role="tab"][1]');
+  if (!(await clickable.count().catch(() => 0))) return false;
+  const clickableBox = await pickBox(page, clickable, { bottom: 0 });
+  return !!clickableBox && (await clickable.getAttribute('aria-disabled')) !== 'true';
+}
+
 async function mountedNodes(page) {
-  return page.getByRole('button', { name: /^Q QA-NODE-\d{4}(?: |$)/, includeHidden: true }).evaluateAll(elements => elements.map(element =>
-    `${element.getAttribute('aria-label') || ''} ${element.textContent || ''}`,
-  ).filter(label => /QA-NODE-\d{4}/.test(label)));
+  return page.getByText(/QA-NODE-\d{4}/).evaluateAll(elements => {
+    const names = new Set();
+    for (const element of elements) {
+      const rect = element.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0 || rect.right <= 0 || rect.left >= window.innerWidth) continue;
+      const label = `${element.getAttribute('aria-label') || ''} ${element.textContent || ''}`;
+      for (const match of label.matchAll(/QA-NODE-\d{4}/g)) names.add(match[0]);
+    }
+    return [...names];
+  });
+}
+
+async function mountedConnections(page) {
+  return page.getByText(/qa-conn-\d{4}\.invalid:443/).evaluateAll(elements => {
+    const names = new Set();
+    for (const element of elements) {
+      const rect = element.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0 || rect.right <= 0 || rect.left >= window.innerWidth) continue;
+      const label = `${element.getAttribute('aria-label') || ''} ${element.textContent || ''}`;
+      for (const match of label.matchAll(/qa-conn-\d{4}\.invalid:443/g)) names.add(match[0]);
+    }
+    return names.size;
+  });
 }
 
 async function boundedNodes(page) {
@@ -212,15 +378,18 @@ async function awaitPending(page, endpoint) {
 async function releaseFailure(page, endpoint) {
   await page.evaluate(endpoint => window.__liveMock.release(endpoint), endpoint);
   await wheel(page, -1000000);
-  await page.getByText('快照已过期 · 请刷新后操作').waitFor({ state: 'visible' });
+  await waitForText(page, '快照已过期 · 请刷新后操作');
 }
 
 async function proxyScenario(page) {
   const started = Date.now();
-  await click(page, button(page, '代理'));
+  await go(page, '代理');
   await click(page, node(page, 'QA-SELECTOR'));
-  await node(page, 'QA-NODE-0001').waitFor({ state: 'visible' });
-  await until(() => node(page, 'QA-NODE-0001').isEnabled(), 'fresh proxy snapshot writable');
+  await waitForBox(page, node(page, 'QA-NODE-0001'), {
+    bottom: await safeBottom(page),
+    description: 'QA-NODE-0001 row',
+  });
+  await until(() => nodeActionable(page, 'QA-NODE-0001'), 'fresh proxy snapshot writable');
   const initial = await boundedNodes(page);
   const firstReadyMs = Date.now() - started;
   await wheel(page, 2400);
@@ -237,18 +406,21 @@ async function proxyScenario(page) {
   await click(page, button(page, '刷新'));
   await awaitPending(page, '/proxies');
   await wheel(page, -1000000);
-  await page.getByText('刷新中 · 显示上次快照').waitFor({ state: 'visible' });
+  await waitForText(page, '刷新中 · 显示上次快照');
   await tryDisabled(page, node(page, 'QA-NODE-0001'));
+  assert.equal(await nodeActionable(page, 'QA-NODE-0001'), false, 'refresh failure must disable node selection');
   await releaseFailure(page, '/proxies');
   await tryDisabled(page, node(page, 'QA-NODE-0001'));
+  assert.equal(await nodeActionable(page, 'QA-NODE-0001'), false, 'stale snapshot must remain read-only');
   await boundedNodes(page);
   await click(page, button(page, '刷新'));
-  await until(() => node(page, 'QA-NODE-0001').isEnabled(), 'successful retry restores proxy writes');
+  await until(() => nodeActionable(page, 'QA-NODE-0001'), 'successful retry restores proxy writes');
   await click(page, node(page, 'QA-SELECTOR'));
   await seek(page, node(page, 'QA-BALANCE-2'), 450);
   await click(page, node(page, 'QA-BALANCE-2'));
   await seek(page, node(page, 'QA-LB-2-3'), 1000000);
   await tryDisabled(page, node(page, 'QA-LB-2-3'));
+  assert.equal(await nodeActionable(page, 'QA-LB-2-3'), false, 'LoadBalance group nodes must stay read-only');
   await assertNoWrites(page);
   return { firstReadyMs, nodeCount, initialMountedNodeSemantics: initial.length, scrolledMountedNodeSemantics: scrolled.length, scrollMax, loadBalanceReadOnly: true };
 }
@@ -257,38 +429,44 @@ async function connectionScenario(page) {
   const shortcut = button(page, '连接');
   await seek(page, shortcut, 700);
   await click(page, shortcut);
-  const connection = index => page.getByRole('button', { name: new RegExp(`^qa-conn-${String(index).padStart(4, '0')}\\.invalid:443(?: |$)`) });
-  const newest = connection(239);
-  await newest.waitFor({ state: 'visible' });
-  await until(() => button(page, '断开全部').isEnabled(), 'fresh connections snapshot writable');
-  const mounted = await page.getByRole('button', { name: /^qa-conn-\d+\.invalid:443/, includeHidden: true }).count();
+  const newest = connection(page, 239);
+  await waitForBox(page, newest, { bottom: await safeBottom(page), description: 'newest connection row' });
+  const mounted = await mountedConnections(page);
   assert.ok(mounted > 0 && mounted < 40, `connection list must virtualize rows; mounted ${mounted}`);
-  await seek(page, connection(40), 1000000);
-  assert.equal(await connection(39).count(), 0, 'only latest 200 of 240 records are rendered');
+  await seek(page, connection(page, 40), 1000000);
+  assert.equal(await connection(page, 39).count(), 0, 'only latest 200 of 240 records are rendered');
   await seek(page, newest, -1000000);
   await holdFailure(page, '/connections');
   await click(page, button(page, '刷新连接'));
   await awaitPending(page, '/connections');
-  await newest.waitFor({ state: 'visible' });
+  await waitForBox(page, newest, { bottom: await safeBottom(page), description: 'newest connection row while refreshing' });
   await tryDisabled(page, button(page, '断开全部'));
   await releaseFailure(page, '/connections');
-  await newest.waitFor({ state: 'visible' });
+  await waitForBox(page, newest, { bottom: await safeBottom(page), description: 'newest connection row after failed refresh' });
   await tryDisabled(page, button(page, '断开全部'));
+  const readsBefore = await page.evaluate(() => window.__liveMock.reads['/connections'] || 0);
   await click(page, button(page, '刷新连接'));
-  await until(() => button(page, '断开全部').isEnabled(), 'successful retry restores connection writes');
-  await newest.waitFor({ state: 'visible' });
+  await page.waitForFunction(count => (window.__liveMock.reads['/connections'] || 0) > count, readsBefore);
+  await page.waitForTimeout(300);
+  await waitForBox(page, newest, { bottom: await safeBottom(page), description: 'newest connection row after retry' });
+  await click(page, button(page, '断开全部'));
+  await waitForBox(page, button(page, '断开'), { bottom: await safeBottom(page), description: 'disconnect confirmation after retry' });
+  await click(page, button(page, '取消'));
+  await page.waitForTimeout(300);
   await assertNoWrites(page);
   await page.reload();
   await page.locator('#loading').waitFor({ state: 'detached', timeout: 60000 });
+  await navigationTarget(page, '代理');
   await seek(page, shortcut, 700);
   await click(page, shortcut);
-  await click(page, connection(237));
+  await click(page, connection(page, 237));
   await tryDisabled(page, button(page, '断开此连接'));
   await page.reload();
   await page.locator('#loading').waitFor({ state: 'detached', timeout: 60000 });
+  await navigationTarget(page, '代理');
   await seek(page, shortcut, 700);
   await click(page, shortcut);
-  await click(page, connection(238));
+  await click(page, connection(page, 238));
   await click(page, button(page, '断开此连接'));
   const writes = await page.evaluate(() => window.__liveMock.writes);
   assert.equal(writes.length, 1);
@@ -331,7 +509,7 @@ async function main() {
         });
         await page.goto(previewURL.href, { waitUntil: 'domcontentloaded', timeout: 30000 });
         await page.locator('#loading').waitFor({ state: 'detached', timeout: 60000 });
-        await button(page, '代理').waitFor({ state: 'visible' });
+        await navigationTarget(page, '代理');
         const metrics = await scenario.run(page);
         await assertNoWrites(page);
         assert.deepEqual(await page.evaluate(() => window.__liveMock.unexpected), []);
@@ -361,7 +539,7 @@ async function main() {
   const failed = results.filter(result => result.result === 'FAIL').length;
   console.log(JSON.stringify({ result: failed ? 'FAIL' : 'PASS', passed: results.length - failed, failed,
     artifacts: artifactRoot, backend: 'mocked', server: 'none', network: 'external-aborted',
-    virtualizationEvidence: 'mounted node button semantics including hidden nodes; not an instrumented Compose recomposition counter',
+    virtualizationEvidence: 'mounted node row semantics by unique QA name; not an instrumented Compose recomposition counter',
   }));
   process.exit(failed ? 1 : 0);
 }

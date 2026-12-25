@@ -6,9 +6,9 @@ package mihomo
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -21,7 +21,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonArray
@@ -29,14 +28,15 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
-import top.yukonga.miuix.kmp.basic.BasicComponent
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Add
-import top.yukonga.miuix.kmp.preference.CheckboxPreference
-import top.yukonga.miuix.kmp.theme.MiuixTheme
+import io.github.suqi8.coui.kmp.basic.BasicComponent
+import io.github.suqi8.coui.kmp.basic.ButtonDefaults
+import io.github.suqi8.coui.kmp.basic.CardListGroup
+import io.github.suqi8.coui.kmp.basic.Text
+import io.github.suqi8.coui.kmp.basic.TextButton
+import io.github.suqi8.coui.kmp.icon.COUIIcons
+import io.github.suqi8.coui.kmp.icon.extended.Add
+import io.github.suqi8.coui.kmp.preference.CheckboxPreference
+import io.github.suqi8.coui.kmp.theme.COUITheme
 
 internal data class GroupEntry(
     val name: String, val type: String, val lock: String, val summary: String, val data: JsonObject, val values: JsonObject,
@@ -106,27 +106,33 @@ internal fun GroupRows(onOpen: (GroupEntry?) -> Unit) {
         return
     }
     Caption("规则把流量交给策略组，策略组再从成员里挑出实际使用的节点。排在前面的组在面板里也排在前面。")
-    for (group in view.list) {
-        val usage = groupUsage(group)
-        val summary = listOf(group.lock.ifEmpty { group.summary }, usage).filter { it.isNotEmpty() }.joinToString(" · ")
-        // 配置里的图标，与「代理」页一致；没有或加载失败时显示名称首字
-        val icon = (group.data["icon"] as? JsonPrimitive)?.contentOrNull.orEmpty()
-        ArrowRow(group.name, summary, enabled = group.lock.isEmpty() && state.busy.isEmpty(),
-            startContent = { Box(Modifier.padding(end = 16.dp)) { GroupIcon(icon, group.name, 32.dp) } }) { onOpen(group) }
+    CardListGroup {
+        for (group in view.list) {
+            val usage = groupUsage(group)
+            val summary = listOf(group.lock.ifEmpty { group.summary }, usage).filter { it.isNotEmpty() }.joinToString(" · ")
+            // 配置里的图标，与「代理」页一致；没有或加载失败时显示名称首字
+            val icon = (group.data["icon"] as? JsonPrimitive)?.contentOrNull.orEmpty()
+            item(key = group.name) {
+                ArrowRow(group.name, summary, enabled = group.lock.isEmpty() && state.busy.isEmpty(),
+                    startContent = { GroupIcon(icon, group.name, 32.dp) }) { onOpen(group) }
+            }
+        }
+        item(key = "add") {
+            ArrowRow("新增策略组", "例如按地区自动选择，或给某类网站单独选出口", startIcon = COUIIcons.Add,
+                enabled = state.busy.isEmpty() && view.fields.isNotEmpty()) { onOpen(null) }
+        }
     }
-    ArrowRow("新增策略组", "例如按地区自动选择，或给某类网站单独选出口", startIcon = MiuixIcons.Regular.Add,
-        enabled = state.busy.isEmpty() && view.fields.isNotEmpty()) { onOpen(null) }
 }
 
 /** 小号文字按钮（成员列表里的上移、移除）。 */
 @Composable
 private fun MiniAction(text: String, enabled: Boolean = true, danger: Boolean = false, onClick: () -> Unit) {
     val color = when {
-        !enabled -> Tone.muted.copy(alpha = 0.4f)
-        danger -> MiuixTheme.colorScheme.error
-        else -> MiuixTheme.colorScheme.primary
+        !enabled -> COUITheme.colorScheme.disabledNeutral
+        danger -> COUITheme.colorScheme.error
+        else -> COUITheme.colorScheme.primary
     }
-    Text(text, fontSize = 13.sp, color = color,
+    Text(text, style = COUITheme.textStyles.bodyS, color = color,
         modifier = Modifier.clickable(enabled = enabled, onClick = onClick).padding(horizontal = 8.dp, vertical = 6.dp))
 }
 
@@ -135,34 +141,40 @@ private fun MiniAction(text: String, enabled: Boolean = true, danger: Boolean = 
 private fun MembersEditor(field: NodeField, members: List<String>, self: String?, onChange: (List<String>) -> Unit) {
     val state = ProfileState
     val groups = state.groups.list.map { it.name }.filter { it != self }
-    Text(field.label, fontSize = 16.sp, color = MiuixTheme.colorScheme.onSurface,
+    Text(field.label, style = COUITheme.textStyles.headlineXS, color = COUITheme.colorScheme.labelPrimary,
         modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp))
     Caption(field.help)
     if (members.isEmpty()) Caption("还没有成员（使用订阅或「包含全部」时可以不填）")
-    members.forEachIndexed { index, name ->
-        val kind = when (name) {
-            in state.groups.builtin -> "内置"
-            in groups -> "策略组"
-            else -> "节点"
-        }
-        BasicComponent(title = "${index + 1}. $name", summary = kind, endActions = {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                MiniAction("上移", enabled = index > 0) {
-                    onChange(members.toMutableList().also { it.add(index - 1, it.removeAt(index)) })
-                }
-                MiniAction("移除", danger = true) { onChange(members - name) }
-            }
-        })
-    }
     val choices = (state.groups.builtin.filter { it != "COMPATIBLE" } + groups + state.groups.proxies).filter { it !in members }
-    if (choices.isNotEmpty()) {
-        DropdownRow("添加成员", listOf("选择…") + choices.map { name ->
-            when (name) {
-                in state.groups.builtin -> "$name（内置）"
-                in groups -> "$name（策略组）"
-                else -> name
+    if (members.isNotEmpty() || choices.isNotEmpty()) CardListGroup {
+        members.forEachIndexed { index, name ->
+            val kind = when (name) {
+                in state.groups.builtin -> "内置"
+                in groups -> "策略组"
+                else -> "节点"
             }
-        }, 0) { picked -> if (picked > 0) onChange(members + choices[picked - 1]) }
+            item(key = name) {
+                BasicComponent(title = "${index + 1}. $name", summary = kind, endActions = {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        MiniAction("上移", enabled = index > 0) {
+                            onChange(members.toMutableList().also { it.add(index - 1, it.removeAt(index)) })
+                        }
+                        MiniAction("移除", danger = true) { onChange(members - name) }
+                    }
+                })
+            }
+        }
+        if (choices.isNotEmpty()) {
+            item(key = "add-member") {
+                DropdownRow("添加成员", listOf("选择…") + choices.map { name ->
+                    when (name) {
+                        in state.groups.builtin -> "$name（内置）"
+                        in groups -> "$name（策略组）"
+                        else -> name
+                    }
+                }, 0) { picked -> if (picked > 0) onChange(members + choices[picked - 1]) }
+            }
+        }
     }
 }
 
@@ -170,28 +182,65 @@ private fun MembersEditor(field: NodeField, members: List<String>, self: String?
 private fun ProvidersEditor(field: NodeField, selected: List<String>, onChange: (List<String>) -> Unit) {
     val providers = ProfileState.groups.providers
     if (providers.isEmpty() && selected.isEmpty()) return
-    Text(field.label, fontSize = 16.sp, color = MiuixTheme.colorScheme.onSurface,
+    Text(field.label, style = COUITheme.textStyles.headlineXS, color = COUITheme.colorScheme.labelPrimary,
         modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp))
     Caption(listOf(field.help, field.key).filter { it.isNotEmpty() }.joinToString(" · "))
-    for (name in (providers + selected).distinct()) {
-        CheckboxPreference(checked = name in selected, title = name, summary = if (name in providers) null else "订阅不存在",
-            onCheckedChange = { onChange(if (it) selected + name else selected - name) })
+    CardListGroup {
+        for (name in (providers + selected).distinct()) item(key = name) {
+            CheckboxPreference(checked = name in selected, title = name, summary = if (name in providers) null else "订阅不存在",
+                onCheckedChange = { onChange(if (it) selected + name else selected - name) })
+        }
     }
 }
 
 private fun JsonElement?.stringList(): List<String> = (this as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }.orEmpty()
 
+private fun groupFieldIsRow(field: NodeField): Boolean =
+    field.key == "type" || field.kind == "bool" || field.kind == "enum" || field.kind == "policy"
+
 @Composable
-private fun GroupFieldRow(field: NodeField, values: Map<String, JsonElement>, self: String?, inherited: Boolean, onChange: (JsonElement) -> Unit) {
+private fun GroupFieldRow(field: NodeField, values: Map<String, JsonElement>, self: String?, inherited: Boolean,
+                          types: List<GroupType>, onChange: (JsonElement) -> Unit) {
     val state = ProfileState
     when (field.kind) {
         "members" -> MembersEditor(field, values[field.key].stringList(), self) { list -> onChange(JsonArray(list.map { JsonPrimitive(it) })) }
         "providers" -> ProvidersEditor(field, values[field.key].stringList()) { list -> onChange(JsonArray(list.map { JsonPrimitive(it) })) }
+        "enum", "policy" -> {
+            if (field.key == "type") {
+                val type = (values["type"] as? JsonPrimitive)?.contentOrNull.orEmpty()
+                val index = types.indexOfFirst { it.id == type }
+                DropdownRow(if (inherited) "类型（继承自锚点）" else "类型 *", types.map { it.title }, index.coerceAtLeast(0),
+                    types.getOrNull(index)?.help) { onChange(JsonPrimitive(types[it].id)) }
+            } else {
+                // 组为空时只能退回节点或内置出站，不能是策略组
+                val policies = state.groups.builtin + state.groups.proxies
+                val shown = if (inherited) field.copy(help = listOf("继承自锚点", field.help).filter { it.isNotEmpty() }.joinToString("；")) else field
+                NodeFieldRow(shown, values[field.key], policies, self, onChange)
+            }
+        }
         else -> {
-            // 组为空时只能退回节点或内置出站，不能是策略组
             val policies = state.groups.builtin + state.groups.proxies
             val shown = if (inherited) field.copy(help = listOf("继承自锚点", field.help).filter { it.isNotEmpty() }.joinToString("；")) else field
             NodeFieldRow(shown, values[field.key], policies, self, onChange)
+        }
+    }
+}
+
+/** 连续的选择/开关行放在同一个 CardListGroup，输入框等非行字段留在同列。 */
+@Composable
+private fun GroupFieldRows(fields: List<NodeField>, values: Map<String, JsonElement>, view: GroupView, self: String?,
+                           inherited: List<String>, onChange: (String, JsonElement) -> Unit) {
+    for ((rows, run) in fieldRuns(fields) { groupFieldIsRow(it) }) {
+        if (rows) {
+            CardListGroup {
+                for (field in run) item(key = field.key) {
+                    GroupFieldRow(field, values, self, field.key in inherited, view.types) { onChange(field.key, it) }
+                }
+            }
+        } else {
+            for (field in run) {
+                GroupFieldRow(field, values, self, field.key in inherited, view.types) { onChange(field.key, it) }
+            }
         }
     }
 }
@@ -215,29 +264,34 @@ internal fun GroupSheet(target: GroupTarget?, onDismiss: () -> Unit) {
     var working by remember(target) { mutableStateOf(false) }
     var confirmDelete by remember(target) { mutableStateOf(false) }
     val self = existing?.name
-    val type = (values["type"] as? JsonPrimitive)?.contentOrNull.orEmpty()
     Sheet(show = target != null, title = existing?.name ?: "新增策略组", onDismissRequest = onDismiss) {
         Column(Modifier.fillMaxWidth().padding(bottom = 16.dp)) {
             Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
                 val shown = view.fields.filter { visible(it, values) }
                 val inherited = existing?.inherited.orEmpty()
                 SheetCard {
-                    for (field in shown.filter { !it.adv }) {
-                        if (field.key == "type") {
-                            val index = view.types.indexOfFirst { it.id == type }
-                            DropdownRow(if (field.key in inherited) "类型（继承自锚点）" else "类型 *", view.types.map { it.title }, index.coerceAtLeast(0),
-                                view.types.getOrNull(index)?.help) { values = values + ("type" to JsonPrimitive(view.types[it].id)) }
-                        } else GroupFieldRow(field, values, self, field.key in inherited) { values = values + (field.key to it) }
+                    GroupFieldRows(shown.filter { !it.adv }, values, view, self, inherited) { key, value ->
+                        values = values + (key to value)
                     }
                 }
                 val adv = shown.filter { it.adv }
                 if (adv.isNotEmpty()) SheetCard {
-                    SwitchRow("高级选项", advanced, "测速细节、排除节点、隐藏等，一般保持默认") { advanced = it }
-                    if (advanced) for (field in adv) GroupFieldRow(field, values, self, field.key in inherited) { values = values + (field.key to it) }
+                    CardListGroup {
+                        item(key = "advanced") {
+                            SwitchRow("高级选项", advanced, "测速细节、排除节点、隐藏等，一般保持默认") { advanced = it }
+                        }
+                    }
+                    if (advanced) GroupFieldRows(adv, values, view, self, inherited) { key, value ->
+                        values = values + (key to value)
+                    }
                 }
                 if (existing != null && view.list.size > 1) SheetCard {
-                    DropdownRow("排列位置", view.list.indices.map { "第 ${it + 1} 个" + if (it == position) "（当前）" else "" }, moveTo,
-                        "决定在面板里的顺序") { moveTo = it }
+                    CardListGroup {
+                        item(key = "position") {
+                            DropdownRow("排列位置", view.list.indices.map { "第 ${it + 1} 个" + if (it == position) "（当前）" else "" }, moveTo,
+                                "决定在面板里的顺序") { moveTo = it }
+                        }
+                    }
                 }
                 if (existing != null) {
                     val usage = groupUsage(existing)
@@ -250,8 +304,12 @@ internal fun GroupSheet(target: GroupTarget?, onDismiss: () -> Unit) {
                 if (existing != null) TextButton("删除", onClick = {
                     val block = deleteBlock(existing)
                     if (block != null) error = "不能删除：$block" else confirmDelete = true
-                }, enabled = !working, modifier = Modifier.weight(1f), colors = ButtonDefaults.textButtonColors(textColor = MiuixTheme.colorScheme.error))
-                TextButton("完成", modifier = Modifier.weight(1f), enabled = !working && view.fields.isNotEmpty(),
+                }, enabled = !working, modifier = Modifier.weight(1f), minWidth = 0.dp,
+                    insideMargin = PaddingValues(horizontal = 8.dp, vertical = 12.dp),
+                    colors = ButtonDefaults.textButtonColors(textColor = COUITheme.colorScheme.error))
+                TextButton("完成", modifier = Modifier.weight(1f), minWidth = 0.dp,
+                    insideMargin = PaddingValues(horizontal = 8.dp, vertical = 12.dp),
+                    enabled = !working && view.fields.isNotEmpty(),
                     colors = ButtonDefaults.textButtonColorsPrimary(), onClick = {
                         val name = (values["name"] as? JsonPrimitive)?.contentOrNull.orEmpty().trim()
                         if (name != self && (view.list.any { it.name == name } || name in view.proxies || name in view.builtin)) {

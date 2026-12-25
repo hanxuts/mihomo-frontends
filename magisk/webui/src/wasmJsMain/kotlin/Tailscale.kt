@@ -16,8 +16,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -32,7 +34,14 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import io.github.suqi8.coui.kmp.basic.Card
+import io.github.suqi8.coui.kmp.basic.CardDefaults
+import io.github.suqi8.coui.kmp.basic.CardListGroup
+import io.github.suqi8.coui.kmp.basic.CircularProgressIndicator
+import io.github.suqi8.coui.kmp.basic.Text
+import io.github.suqi8.coui.kmp.icon.COUIIcons
+import io.github.suqi8.coui.kmp.icon.extended.Link
+import io.github.suqi8.coui.kmp.theme.COUITheme
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -48,15 +57,6 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.CardDefaults
-import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Link
-import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @JsFun("""(text) => {
     try { if (navigator.clipboard && window.isSecureContext) { navigator.clipboard.writeText(text); return true; } } catch (e) {}
@@ -356,7 +356,7 @@ fun TailscalePage(onBack: () -> Unit) {
         if (state.entries.isEmpty()) {
             item(key = "empty") {
                 Column {
-                    EmptyState(MiuixIcons.Regular.Link, "还没有 Tailscale 出站")
+                    EmptyState(COUIIcons.Link, "还没有 Tailscale 出站")
                     Caption("Tailscale 能把你的手机、电脑、家里的设备连成一个私有网络，在外面也能互相访问。添加后用浏览器登录账号即可，不需要填写 auth key。")
                     ButtonRow { ActionButton("添加 Tailscale", primary = true, enabled = state.busy.isEmpty()) { adding = true } }
                 }
@@ -366,21 +366,29 @@ fun TailscalePage(onBack: () -> Unit) {
         for (entry in state.entries) {
             group(entry.name, "ts:${entry.name}") {
                 val (label, tone) = statusLabel(entry)
-                InfoRow("状态", label, valueColor = tone, summary = statusSummary(entry))
-                if (entry.problem.isNotEmpty()) Caption(entry.problem, Tone.warning)
-                if (entry.login.isNotEmpty()) {
-                    val liveIdentity = entry.kernel && entry.state != "NotStarted"
-                    InfoRow(if (liveIdentity) "设备所属账号" else "已保存的登录账号", entry.login,
-                        summary = if (liveIdentity) "来自内核上报的本机节点所属用户，不是当前浏览器账号" else "来自本机状态文件的当前登录资料；连接后以内核返回为准")
-                }
-                if (entry.tailnet.isNotEmpty()) InfoRow("Tailnet", entry.tailnet)
-                if (entry.dnsName.isNotEmpty()) InfoRow("域名", entry.dnsName)
-                else if (entry.magicDns.isNotEmpty()) InfoRow("MagicDNS", entry.magicDns)
-                if (entry.ips.isNotEmpty()) InfoRow("Tailnet 地址", entry.ips.joinToString("\n"))
                 val hostname = entry.fields.firstOrNull { it.id == "hostname" }?.let { fieldText(it.value) }.orEmpty()
-                ArrowRow("设置", "设备名、登录密钥、共享的网段与出口节点", value = hostname, enabled = state.busy.isEmpty()) { editing = entry }
-                ArrowRow("端口转发", "让 Tailnet 里的设备访问本机上的网页服务",
-                    value = if (entry.serve.isEmpty()) "未设置" else "${entry.serve.size} 个", enabled = state.busy.isEmpty()) { serving = entry }
+                if (entry.problem.isNotEmpty()) Caption(entry.problem, Tone.warning)
+                CardListGroup {
+                    item { InfoRow("状态", label, valueColor = tone, summary = statusSummary(entry)) }
+                    if (entry.login.isNotEmpty()) {
+                        val liveIdentity = entry.kernel && entry.state != "NotStarted"
+                        item {
+                            InfoRow(if (liveIdentity) "设备所属账号" else "已保存的登录账号", entry.login,
+                                summary = if (liveIdentity) "来自内核上报的本机节点所属用户，不是当前浏览器账号" else "来自本机状态文件的当前登录资料；连接后以内核返回为准")
+                        }
+                    }
+                    if (entry.tailnet.isNotEmpty()) item { InfoRow("Tailnet", entry.tailnet) }
+                    if (entry.dnsName.isNotEmpty()) item { InfoRow("域名", entry.dnsName) }
+                    else if (entry.magicDns.isNotEmpty()) item { InfoRow("MagicDNS", entry.magicDns) }
+                    if (entry.ips.isNotEmpty()) item { InfoRow("Tailnet 地址", entry.ips.joinToString("\n")) }
+                    item {
+                        ArrowRow("设置", "设备名、登录密钥、共享的网段与出口节点", value = hostname, enabled = state.busy.isEmpty()) { editing = entry }
+                    }
+                    item {
+                        ArrowRow("端口转发", "让 Tailnet 里的设备访问本机上的网页服务",
+                            value = if (entry.serve.isEmpty()) "未设置" else "${entry.serve.size} 个", enabled = state.busy.isEmpty()) { serving = entry }
+                    }
+                }
                 if (entry.stateDir.isEmpty() && !entry.kernel) Caption("登录信息没有保存在模块数据目录里，这里无法显示是否已登录", Tone.warning)
                 ButtonRow(Modifier.padding(top = 4.dp)) {
                     val idle = state.busy.isEmpty()
@@ -450,44 +458,55 @@ private fun ServeSheet(entry: TailscaleEntry?, onDismiss: () -> Unit) {
     var error by remember(entry) { mutableStateOf("") }
     val host = entry?.dnsName?.ifEmpty { null }
         ?: entry?.fields?.firstOrNull { it.id == "hostname" }?.let { fieldText(it.value) }?.ifEmpty { null } ?: "设备名"
+    val addForward = {
+        val number = port.toIntOrNull()
+        val http = serveHttp.find(target)
+        error = when {
+            number == null || number !in 1..65535 -> "端口必须是 1–65535"
+            number == 80 && entry?.webui == true -> "80 端口已用于网页管理"
+            list.any { it.first == number } -> "端口 $number 已存在"
+            http == null && !serveUnix.matches(target) -> "目标须为 http://IP:端口 或 unix:路径"
+            http != null && (http.groupValues[3].toIntOrNull() ?: 0) !in 1..65535 -> "目标端口无效"
+            else -> {
+                list = list + (number to target.removeSuffix("/"))
+                port = ""
+                target = "http://127.0.0.1:"
+                ""
+            }
+        }
+    }
     Sheet(show = entry != null, title = "端口转发", onDismissRequest = onDismiss) {
         Column(Modifier.fillMaxWidth().padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Caption("Tailnet 里的设备打开 http://$host:端口/ 时，转到本机的网页服务。只支持 HTTP；目标填 http://IP:端口（如 http://127.0.0.1:8080）或 unix:套接字路径。")
-            if (entry?.webui == true) Caption("80 端口已用于网页管理。")
-            if (list.isNotEmpty()) {
-                Card(colors = CardDefaults.defaultColors(color = MiuixTheme.colorScheme.secondaryContainer)) {
-                    for (item in list) {
-                        ArrowRow("${item.first} → ${item.second}", "点按移除") { list = list - item }
+            Column(
+                Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Caption("Tailnet 里的设备打开 http://$host:端口/ 时，转到本机的网页服务。只支持 HTTP；目标填 http://IP:端口（如 http://127.0.0.1:8080）或 unix:套接字路径。")
+                if (entry?.webui == true) Caption("80 端口已用于网页管理。")
+                if (list.isNotEmpty()) {
+                    Card(colors = CardDefaults.defaultColors(color = COUITheme.colorScheme.container4)) {
+                        CardListGroup {
+                            for (forward in list) {
+                                item(key = forward.first) {
+                                    ArrowRow("${forward.first} → ${forward.second}", "点按移除") { list = list - forward }
+                                }
+                            }
+                        }
                     }
+                }
+                InputField("Tailnet 端口", port) { port = it.filter(Char::isDigit).take(5); error = "" }
+                InputField("转发到", target) { target = it.trim(); error = "" }
+                if (error.isNotEmpty()) Text(error, style = COUITheme.textStyles.bodyS, color = Tone.danger)
+                Row(Modifier.fillMaxWidth()) {
+                    ActionButton("添加一条", onClick = addForward)
                 }
             }
-            InputField("Tailnet 端口", port) { port = it.filter(Char::isDigit).take(5); error = "" }
-            InputField("转发到", target) { target = it.trim(); error = "" }
-            if (error.isNotEmpty()) Text(error, fontSize = 13.sp, color = Tone.danger)
-            TextButton("添加一条", modifier = Modifier.fillMaxWidth(), onClick = {
-                val number = port.toIntOrNull()
-                val http = serveHttp.find(target)
-                error = when {
-                    number == null || number !in 1..65535 -> "端口必须是 1–65535"
-                    number == 80 && entry?.webui == true -> "80 端口已用于网页管理"
-                    list.any { it.first == number } -> "端口 $number 已存在"
-                    http == null && !serveUnix.matches(target) -> "目标须为 http://IP:端口 或 unix:路径"
-                    http != null && (http.groupValues[3].toIntOrNull() ?: 0) !in 1..65535 -> "目标端口无效"
-                    else -> {
-                        list = list + (number to target.removeSuffix("/"))
-                        port = ""
-                        target = "http://127.0.0.1:"
-                        ""
-                    }
-                }
-            })
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                TextButton("取消", onClick = onDismiss, modifier = Modifier.weight(1f))
-                TextButton("保存并重启", modifier = Modifier.weight(1f), enabled = entry != null && list != entry.serve && state.busy.isEmpty(),
-                    colors = ButtonDefaults.textButtonColorsPrimary(), onClick = {
-                        entry?.let { state.setServe(it.name, list) }
-                        onDismiss()
-                    })
+                ActionButton("取消", onClick = onDismiss)
+                ActionButton("保存并重启", primary = true, enabled = entry != null && list != entry.serve && state.busy.isEmpty(), onClick = {
+                    entry?.let { state.setServe(it.name, list) }
+                    onDismiss()
+                })
             }
         }
     }
@@ -500,29 +519,35 @@ private fun AddSheet(show: Boolean, onDismiss: () -> Unit) {
     var hostname by remember(show) { mutableStateOf("mihomo-android") }
     var authKey by remember(show) { mutableStateOf("") }
     var error by remember(show) { mutableStateOf("") }
+    val submit = {
+        val trimmedName = name.trim()
+        val trimmedHost = hostname.trim()
+        when {
+            !trimmedName.matches(Regex("^[A-Za-z0-9_.-]{1,64}$")) -> error = "出站名称只能包含字母、数字、_ . -"
+            !trimmedHost.matches(Regex("^[A-Za-z0-9-]{1,63}$")) -> error = "设备名只能包含字母、数字与 -"
+            authKey.trim().contains(' ') -> error = "auth key 不能含空格"
+            else -> {
+                val values = mutableMapOf<String, JsonElement>("hostname" to JsonPrimitive(trimmedHost))
+                if (authKey.isNotBlank()) values["auth-key"] = JsonPrimitive(authKey.trim())
+                state.add(trimmedName, values)
+                onDismiss()
+            }
+        }
+    }
     Sheet(show = show, title = "添加 Tailscale", onDismissRequest = onDismiss) {
         Column(Modifier.fillMaxWidth().padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            InputField("出站名称", name) { name = it; error = "" }
-            InputField("设备名（在 Tailnet 中显示）", hostname) { hostname = it; error = "" }
-            InputField("Auth key（可选，留空用网页登录）", authKey) { authKey = it; error = "" }
-            if (error.isNotEmpty()) Text(error, fontSize = 13.sp, color = Tone.danger)
+            Column(
+                Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                InputField("出站名称", name) { name = it; error = "" }
+                InputField("设备名（在 Tailnet 中显示）", hostname) { hostname = it; error = "" }
+                InputField("Auth key（可选，留空用网页登录）", authKey) { authKey = it; error = "" }
+                if (error.isNotEmpty()) Text(error, style = COUITheme.textStyles.bodyS, color = Tone.danger)
+            }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                TextButton("取消", onClick = onDismiss, modifier = Modifier.weight(1f))
-                TextButton(if (authKey.isBlank()) "添加并登录" else "添加", modifier = Modifier.weight(1f), colors = ButtonDefaults.textButtonColorsPrimary(), onClick = {
-                    val trimmedName = name.trim()
-                    val trimmedHost = hostname.trim()
-                    when {
-                        !trimmedName.matches(Regex("^[A-Za-z0-9_.-]{1,64}$")) -> error = "出站名称只能包含字母、数字、_ . -"
-                        !trimmedHost.matches(Regex("^[A-Za-z0-9-]{1,63}$")) -> error = "设备名只能包含字母、数字与 -"
-                        authKey.trim().contains(' ') -> error = "auth key 不能含空格"
-                        else -> {
-                            val values = mutableMapOf<String, JsonElement>("hostname" to JsonPrimitive(trimmedHost))
-                            if (authKey.isNotBlank()) values["auth-key"] = JsonPrimitive(authKey.trim())
-                            state.add(trimmedName, values)
-                            onDismiss()
-                        }
-                    }
-                })
+                ActionButton("取消", onClick = onDismiss)
+                ActionButton(if (authKey.isBlank()) "添加并登录" else "添加", primary = true, onClick = submit)
             }
         }
     }
@@ -534,23 +559,32 @@ private fun EditSheet(entry: TailscaleEntry?, onDismiss: () -> Unit) {
     var values by remember(entry) { mutableStateOf<Map<String, JsonElement>>(emptyMap()) }
     var editing by remember(entry) { mutableStateOf<ConfigField?>(null) }
     Sheet(show = entry != null, title = entry?.name, onDismissRequest = onDismiss) {
-        Column(Modifier.fillMaxWidth().padding(bottom = 16.dp)) {
-            Card(colors = CardDefaults.defaultColors(color = MiuixTheme.colorScheme.secondaryContainer)) {
-                for (field in entry?.fields.orEmpty()) {
-                    val value = values[field.id] ?: field.value
-                    val title = if (field.id in values) "${field.label} ·" else field.label
-                    if (field.type == "bool") {
-                        SwitchRow(title, (value as? JsonPrimitive)?.booleanOrNull ?: ((field.default as? JsonPrimitive)?.booleanOrNull ?: false),
-                            field.summary.ifEmpty { null }) { values = values + (field.id to JsonPrimitive(it)) }
-                    } else {
-                        ArrowRow(title, field.summary.ifEmpty { null }, value = fieldDisplay(field, value)) { editing = field }
+        Column(Modifier.fillMaxWidth().padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(
+                Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Card(colors = CardDefaults.defaultColors(color = COUITheme.colorScheme.container4)) {
+                    CardListGroup {
+                        for (field in entry?.fields.orEmpty()) {
+                            val value = values[field.id] ?: field.value
+                            val title = if (field.id in values) "${field.label} ·" else field.label
+                            item(key = field.id) {
+                                if (field.type == "bool") {
+                                    SwitchRow(title, (value as? JsonPrimitive)?.booleanOrNull ?: ((field.default as? JsonPrimitive)?.booleanOrNull ?: false),
+                                        field.summary.ifEmpty { null }) { values = values + (field.id to JsonPrimitive(it)) }
+                                } else {
+                                    ArrowRow(title, field.summary.ifEmpty { null }, value = fieldDisplay(field, value)) { editing = field }
+                                }
+                            }
+                        }
                     }
                 }
+                Caption("已登录时修改 auth key 不会切换账号；要换账号请先退出登录。")
             }
-            Caption("已登录时修改 auth key 不会切换账号；要换账号请先退出登录。")
-            Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                TextButton("取消", onClick = onDismiss, modifier = Modifier.weight(1f))
-                TextButton("保存并重启", modifier = Modifier.weight(1f), enabled = values.isNotEmpty(), colors = ButtonDefaults.textButtonColorsPrimary(), onClick = {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                ActionButton("取消", onClick = onDismiss)
+                ActionButton("保存并重启", primary = true, enabled = values.isNotEmpty(), onClick = {
                     entry?.let { state.save(it.name, values) }
                     onDismiss()
                 })
@@ -588,28 +622,35 @@ private fun LoginSheet() {
     val state = TailscaleState
     val name = state.loginFor
     Sheet(show = name != null, title = "登录 Tailscale", onDismissRequest = { state.closeLogin() }) {
-        Column(Modifier.fillMaxWidth().padding(bottom = 16.dp), horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            if (state.loginBusy) CircularProgressIndicator(size = 28.dp, strokeWidth = 3.dp)
-            Text(state.loginMessage, fontSize = 14.sp, lineHeight = 20.sp, color = MiuixTheme.colorScheme.onSurface, modifier = Modifier.fillMaxWidth())
-            if (state.loginUrl.isNotEmpty()) {
-                if (state.loginQr.isNotEmpty()) QrCode(state.loginQr)
-                Text("也可以在电脑或另一台手机上扫码登录", fontSize = 12.sp, color = Tone.muted)
-                SelectionContainer {
-                    Text(state.loginUrl, fontSize = 13.sp, color = MiuixTheme.colorScheme.primary, modifier = Modifier.fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp)).background(MiuixTheme.colorScheme.secondaryContainer).padding(12.dp))
+        Column(Modifier.fillMaxWidth().padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(
+                Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(rememberScrollState()),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                if (state.loginBusy) CircularProgressIndicator(size = 28.dp, strokeWidth = 3.dp)
+                Text(state.loginMessage, style = COUITheme.textStyles.bodyM, color = COUITheme.colorScheme.labelPrimary, modifier = Modifier.fillMaxWidth())
+                if (state.loginUrl.isNotEmpty()) {
+                    if (state.loginQr.isNotEmpty()) QrCode(state.loginQr)
+                    Text("也可以在电脑或另一台手机上扫码登录", style = COUITheme.textStyles.bodyXS, color = Tone.muted)
+                    SelectionContainer {
+                        Text(state.loginUrl, style = COUITheme.textStyles.bodyS, color = COUITheme.colorScheme.primary, modifier = Modifier.fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp)).background(COUITheme.colorScheme.container4).padding(12.dp))
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        ActionButton("复制链接", onClick = { state.copy(state.loginUrl) })
+                        ActionButton("在浏览器打开", primary = true, onClick = { state.open(state.loginUrl) })
+                    }
                 }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    TextButton("复制链接", onClick = { state.copy(state.loginUrl) }, modifier = Modifier.weight(1f))
-                    TextButton("在浏览器打开", onClick = { state.open(state.loginUrl) }, modifier = Modifier.weight(1f),
-                        colors = ButtonDefaults.textButtonColorsPrimary())
+                if (state.loginMissed && name != null) {
+                    Row(Modifier.fillMaxWidth()) {
+                        ActionButton("重启服务后重新获取", primary = true, enabled = !state.loginBusy, onClick = { state.startLogin(name, restart = true) })
+                    }
                 }
             }
-            if (state.loginMissed && name != null) {
-                TextButton("重启服务后重新获取", onClick = { state.startLogin(name, restart = true) }, enabled = !state.loginBusy,
-                    modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.textButtonColorsPrimary())
+            Row(Modifier.fillMaxWidth()) {
+                ActionButton("关闭", onClick = { state.closeLogin() })
             }
-            TextButton("关闭", onClick = { state.closeLogin() }, modifier = Modifier.fillMaxWidth())
         }
     }
     DisposableEffect(Unit) { onDispose { state.closeLogin() } }

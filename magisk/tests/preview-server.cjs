@@ -127,6 +127,7 @@ function mockBackend() {
       case 'apply': config = payload.content || config; result = { ok: true, result: payload.restart ? 'restarted' : (payload.reload && running ? 'reloaded' : 'saved') }; break;
       case 'template': result = { ok: true, content: window.__previewTemplate }; break;
       case 'importUrl': result = { ok: true, content: window.__previewRouter }; break;
+      case 'yamlLint': result = window.mihomoConfig.lint(payload.content); break;
       case 'configSchema': result = window.mihomoConfig.schema(payload.content); break;
       case 'configAnalyze': result = window.mihomoConfig.analyze(payload.content); break;
       case 'nodeParse': result = window.mihomoConfig.nodeParse(payload.text, payload.taken); break;

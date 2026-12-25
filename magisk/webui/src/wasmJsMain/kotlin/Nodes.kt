@@ -5,13 +5,14 @@ package mihomo
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -28,15 +29,16 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.CardDefaults
-import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.preference.CheckboxPreference
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Add
-import top.yukonga.miuix.kmp.icon.extended.Link
-import top.yukonga.miuix.kmp.theme.MiuixTheme
+import io.github.suqi8.coui.kmp.basic.ButtonDefaults
+import io.github.suqi8.coui.kmp.basic.Card
+import io.github.suqi8.coui.kmp.basic.CardDefaults
+import io.github.suqi8.coui.kmp.basic.CardListGroup
+import io.github.suqi8.coui.kmp.basic.TextButton
+import io.github.suqi8.coui.kmp.icon.COUIIcons
+import io.github.suqi8.coui.kmp.icon.extended.Add
+import io.github.suqi8.coui.kmp.icon.extended.Link
+import io.github.suqi8.coui.kmp.preference.CheckboxPreference
+import io.github.suqi8.coui.kmp.theme.COUITheme
 
 internal data class NodeEntry(
     val name: String, val type: String, val server: String, val port: String, val lock: String,
@@ -124,14 +126,22 @@ internal fun NodeRows(onOpen: (NodeEntry?) -> Unit, onPaste: () -> Unit) {
         return
     }
     Caption("直接写在配置里的节点，不随订阅更新。适合自建服务器或机场单独给的链接。")
-    for (node in view.list) {
-        val summary = if (node.lock.isNotEmpty()) "${nodeSummary(node)} · ${node.lock}" else "${nodeSummary(node)} · ${nodeGroupsText(node, view.groups)}"
-        ArrowRow(node.name, summary, enabled = node.lock.isEmpty() && state.busy.isEmpty()) { onOpen(node) }
+    CardListGroup {
+        for (node in view.list) {
+            val summary = if (node.lock.isNotEmpty()) "${nodeSummary(node)} · ${node.lock}" else "${nodeSummary(node)} · ${nodeGroupsText(node, view.groups)}"
+            item(key = node.name) {
+                ArrowRow(node.name, summary, enabled = node.lock.isEmpty() && state.busy.isEmpty()) { onOpen(node) }
+            }
+        }
+        item(key = "paste") {
+            ArrowRow("粘贴分享链接", "支持 ss / vmess / vless / trojan / hysteria2 / tuic 等链接，一行一个", startIcon = COUIIcons.Link,
+                enabled = state.busy.isEmpty()) { onPaste() }
+        }
+        item(key = "manual") {
+            ArrowRow("手动添加节点", "按表单逐项填写服务器信息", startIcon = COUIIcons.Add,
+                enabled = state.busy.isEmpty()) { onOpen(null) }
+        }
     }
-    ArrowRow("粘贴分享链接", "支持 ss / vmess / vless / trojan / hysteria2 / tuic 等链接，一行一个", startIcon = MiuixIcons.Regular.Link,
-        enabled = state.busy.isEmpty()) { onPaste() }
-    ArrowRow("手动添加节点", "按表单逐项填写服务器信息", startIcon = MiuixIcons.Regular.Add,
-        enabled = state.busy.isEmpty()) { onOpen(null) }
 }
 
 /** 选择要加入的策略组。自动包含全部节点的组和继承自锚点的组不能勾选。 */
@@ -142,11 +152,13 @@ private fun GroupPicker(groups: List<NodeGroup>, selected: Set<String>, onChange
         return
     }
     // 能勾选的排在前面；继承自锚点的组合并成一句说明，免得列表太长
-    for (group in groups.filter { it.auto || it.editable }.sortedBy { if (it.auto) 1 else 0 }) {
-        val type = TYPE_LABELS[group.type] ?: group.type
-        CheckboxPreference(checked = group.auto || group.name in selected, title = group.name,
-            summary = if (group.auto) "$type · 自动包含全部节点" else type, enabled = !group.auto,
-            onCheckedChange = { onChange(if (it) selected + group.name else selected - group.name) })
+    CardListGroup {
+        for (group in groups.filter { it.auto || it.editable }.sortedBy { if (it.auto) 1 else 0 }) item(key = group.name) {
+            val type = TYPE_LABELS[group.type] ?: group.type
+            CheckboxPreference(checked = group.auto || group.name in selected, title = group.name,
+                summary = if (group.auto) "$type · 自动包含全部节点" else type, enabled = !group.auto,
+                onCheckedChange = { onChange(if (it) selected + group.name else selected - group.name) })
+        }
     }
     val locked = groups.filter { !it.auto && !it.editable }.map { it.name }
     if (locked.isNotEmpty()) Caption("${locked.joinToString("、")} 的成员继承自锚点（<<），需要在配置原文中修改。")
@@ -156,10 +168,9 @@ private fun pickedGroups(groups: List<NodeGroup>, selected: Set<String>): JsonAr
     JsonArray(groups.filter { !it.auto && it.editable && it.name in selected }.map { JsonPrimitive(it.name) })
 
 @Composable
-internal fun SheetCard(content: @Composable () -> Unit) {
-    Card(Modifier.padding(top = 12.dp), colors = CardDefaults.defaultColors(color = MiuixTheme.colorScheme.secondaryContainer)) {
-        CompositionLocalProvider(LocalFieldBackground provides MiuixTheme.colorScheme.surfaceContainer) { content() }
-    }
+internal fun SheetCard(content: @Composable ColumnScope.() -> Unit) {
+    Card(Modifier.fillMaxWidth().padding(top = 12.dp),
+        colors = CardDefaults.defaultColors(color = COUITheme.colorScheme.container4), content = content)
 }
 
 /** 粘贴分享链接：解析预览 → 选择策略组 → 暂存。 */
@@ -193,7 +204,12 @@ internal fun NodePasteSheet(show: Boolean, onDismiss: () -> Unit) {
             Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
                 InputField("分享链接（一行一个，也可以粘贴 base64 订阅内容）", text, singleLine = false, minLines = 4) { text = it }
                 if (parsed.isNotEmpty()) SheetCard {
-                    for ((node, summary) in parsed) InfoRow((node["name"] as? JsonPrimitive)?.contentOrNull.orEmpty(), "", summary)
+                    CardListGroup {
+                        for ((index, entry) in parsed.withIndex()) item(key = "parsed-$index") {
+                            val (node, summary) = entry
+                            InfoRow((node["name"] as? JsonPrimitive)?.contentOrNull.orEmpty(), "", summary)
+                        }
+                    }
                 }
                 for (line in errors) Caption(line, Tone.danger)
                 if (parsed.isNotEmpty()) {
@@ -203,24 +219,24 @@ internal fun NodePasteSheet(show: Boolean, onDismiss: () -> Unit) {
             }
             if (error.isNotEmpty()) Caption(error, Tone.danger)
             Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                TextButton("取消", onClick = onDismiss, modifier = Modifier.weight(1f))
-                TextButton(if (parsed.isEmpty()) "添加" else "添加 ${parsed.size} 个节点", modifier = Modifier.weight(1f),
-                    enabled = parsed.isNotEmpty() && !working, colors = ButtonDefaults.textButtonColorsPrimary(), onClick = {
-                        working = true
-                        scope.launch {
-                            try {
-                                state.stage(json("op" to "proxy.add", "nodes" to JsonArray(parsed.map { it.first }),
-                                    "groups" to pickedGroups(state.nodes.groups, selected)))
-                                onDismiss()
-                            } catch (cancelled: CancellationException) {
-                                throw cancelled
-                            } catch (failure: Exception) {
-                                error = failure.message ?: "添加失败"
-                            } finally {
-                                working = false
-                            }
+                ActionButton("取消") { onDismiss() }
+                ActionButton(if (parsed.isEmpty()) "添加" else "添加 ${parsed.size} 个节点", primary = true,
+                    enabled = parsed.isNotEmpty() && !working) {
+                    working = true
+                    scope.launch {
+                        try {
+                            state.stage(json("op" to "proxy.add", "nodes" to JsonArray(parsed.map { it.first }),
+                                "groups" to pickedGroups(state.nodes.groups, selected)))
+                            onDismiss()
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (failure: Exception) {
+                            error = failure.message ?: "添加失败"
+                        } finally {
+                            working = false
                         }
-                    })
+                    }
+                }
             }
         }
     }
@@ -270,17 +286,31 @@ internal fun NodeSheet(target: NodeTarget?, onDismiss: () -> Unit) {
         Column(Modifier.fillMaxWidth().padding(bottom = 16.dp)) {
             Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
                 if (types.isNotEmpty()) SheetCard {
-                    val index = types.indexOfFirst { it.first == type }
-                    DropdownRow("协议", types.map { it.second }, if (index >= 0) index else 0, "与服务端一致；分享链接开头的协议名（type）") {
-                        type = types[it].first
+                    CardListGroup {
+                        item(key = "protocol") {
+                            val index = types.indexOfFirst { it.first == type }
+                            DropdownRow("协议", types.map { it.second }, if (index >= 0) index else 0, "与服务端一致；分享链接开头的协议名（type）") {
+                                type = types[it].first
+                            }
+                        }
                     }
                 }
                 val shown = fields.filter { visible(it, values) }
-                SheetCard { for (field in shown.filter { !it.adv }) NodeFieldRow(field, values[field.key], state.nodes.policies, self) { values = values + (field.key to it) } }
+                SheetCard {
+                    NodeFieldRows(shown.filter { !it.adv }, values, state.nodes.policies, self) { key, value ->
+                        values = values + (key to value)
+                    }
+                }
                 val adv = shown.filter { it.adv }
                 if (adv.isNotEmpty()) SheetCard {
-                    SwitchRow("高级选项", advanced, "TLS 指纹、UDP、前置代理等，一般保持默认") { advanced = it }
-                    if (advanced) for (field in adv) NodeFieldRow(field, values[field.key], state.nodes.policies, self) { values = values + (field.key to it) }
+                    CardListGroup {
+                        item(key = "advanced") {
+                            SwitchRow("高级选项", advanced, "TLS 指纹、UDP、前置代理等，一般保持默认") { advanced = it }
+                        }
+                    }
+                    if (advanced) NodeFieldRows(adv, values, state.nodes.policies, self) { key, value ->
+                        values = values + (key to value)
+                    }
                 }
                 if (extra.isNotEmpty()) Caption("另有表单未覆盖的字段（${extra.joinToString("、")}），保存时原样保留。")
                 Caption("加入哪些策略组")
@@ -289,28 +319,28 @@ internal fun NodeSheet(target: NodeTarget?, onDismiss: () -> Unit) {
             if (error.isNotEmpty()) Caption(error, Tone.danger)
             Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (existing != null) TextButton("删除", onClick = { confirmDelete = true }, enabled = !working, modifier = Modifier.weight(1f),
-                    colors = ButtonDefaults.textButtonColors(textColor = MiuixTheme.colorScheme.error))
-                TextButton("完成", modifier = Modifier.weight(1f), enabled = !working && fields.isNotEmpty(),
-                    colors = ButtonDefaults.textButtonColorsPrimary(), onClick = {
-                        working = true
-                        scope.launch {
-                            try {
-                                val base = existing?.data ?: JsonObject(emptyMap())
-                                val built = request("nodeBuild", json("base" to base, "type" to type, "values" to JsonObject(values)))
-                                val node = built["node"] as JsonObject
-                                val groups = pickedGroups(state.nodes.groups, selected)
-                                state.stage(if (existing == null) json("op" to "proxy.add", "nodes" to JsonArray(listOf(node)), "groups" to groups)
-                                else json("op" to "proxy.set", "name" to existing.name, "data" to node, "groups" to groups))
-                                onDismiss()
-                            } catch (cancelled: CancellationException) {
-                                throw cancelled
-                            } catch (failure: Exception) {
-                                error = failure.message ?: "保存失败"
-                            } finally {
-                                working = false
-                            }
+                    minWidth = 0.dp, insideMargin = PaddingValues(horizontal = 8.dp, vertical = 12.dp),
+                    colors = ButtonDefaults.textButtonColors(textColor = COUITheme.colorScheme.error))
+                ActionButton("完成", primary = true, enabled = !working && fields.isNotEmpty()) {
+                    working = true
+                    scope.launch {
+                        try {
+                            val base = existing?.data ?: JsonObject(emptyMap())
+                            val built = request("nodeBuild", json("base" to base, "type" to type, "values" to JsonObject(values)))
+                            val node = built["node"] as JsonObject
+                            val groups = pickedGroups(state.nodes.groups, selected)
+                            state.stage(if (existing == null) json("op" to "proxy.add", "nodes" to JsonArray(listOf(node)), "groups" to groups)
+                            else json("op" to "proxy.set", "name" to existing.name, "data" to node, "groups" to groups))
+                            onDismiss()
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (failure: Exception) {
+                            error = failure.message ?: "保存失败"
+                        } finally {
+                            working = false
                         }
-                    })
+                    }
+                }
             }
         }
     }
@@ -332,6 +362,42 @@ internal fun NodeSheet(target: NodeTarget?, onDismiss: () -> Unit) {
 }
 
 private fun JsonObject?.orEmpty(): Map<String, JsonElement> = this ?: emptyMap()
+
+/** 把字段列表切成连续的偏好行与非行字段，供 CardListGroup 分组。 */
+internal fun <T> fieldRuns(fields: List<T>, isRow: (T) -> Boolean): List<Pair<Boolean, List<T>>> {
+    val runs = mutableListOf<Pair<Boolean, List<T>>>()
+    var i = 0
+    while (i < fields.size) {
+        val row = isRow(fields[i])
+        var j = i + 1
+        while (j < fields.size && isRow(fields[j]) == row) j++
+        runs += row to fields.subList(i, j)
+        i = j
+    }
+    return runs
+}
+
+private fun nodeFieldIsRow(field: NodeField): Boolean =
+    field.kind == "bool" || field.kind == "enum" || field.kind == "policy"
+
+/** 连续的选择/开关行放在同一个 CardListGroup，输入框等非行字段留在同列。 */
+@Composable
+private fun NodeFieldRows(fields: List<NodeField>, values: Map<String, JsonElement>, policies: List<String>, self: String?,
+                          onChange: (String, JsonElement) -> Unit) {
+    for ((rows, run) in fieldRuns(fields) { nodeFieldIsRow(it) }) {
+        if (rows) {
+            CardListGroup {
+                for (field in run) item(key = field.key) {
+                    NodeFieldRow(field, values[field.key], policies, self) { onChange(field.key, it) }
+                }
+            }
+        } else {
+            for (field in run) {
+                NodeFieldRow(field, values[field.key], policies, self) { onChange(field.key, it) }
+            }
+        }
+    }
+}
 
 /** 单个字段：说明文字后附 mihomo 配置里的键名，方便对照原文。 */
 @Composable

@@ -7,14 +7,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -23,9 +19,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -36,18 +31,19 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
-import top.yukonga.miuix.kmp.basic.BasicComponent
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.basic.Checkbox
-import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
-import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Close
-import top.yukonga.miuix.kmp.icon.extended.Ok
-import top.yukonga.miuix.kmp.theme.MiuixTheme
+import io.github.suqi8.coui.kmp.basic.BasicComponent
+import io.github.suqi8.coui.kmp.basic.CardListGroup
+import io.github.suqi8.coui.kmp.basic.Checkbox
+import io.github.suqi8.coui.kmp.basic.CircularProgressIndicator
+import io.github.suqi8.coui.kmp.basic.Icon
+import io.github.suqi8.coui.kmp.basic.LinearProgressIndicator
+import io.github.suqi8.coui.kmp.basic.Text
+import io.github.suqi8.coui.kmp.icon.COUIIcons
+import io.github.suqi8.coui.kmp.icon.extended.Close
+import io.github.suqi8.coui.kmp.icon.extended.Ok
+import io.github.suqi8.coui.kmp.preference.CheckboxPreference
+import io.github.suqi8.coui.kmp.preference.RadioButtonPreference
+import io.github.suqi8.coui.kmp.theme.COUITheme
 
 private fun JsonObject.setupBoolean(key: String): Boolean =
     (this[key] as? JsonPrimitive)?.takeUnless { it.isString }?.booleanOrNull ?: error("后台缺少有效的 $key")
@@ -375,59 +371,48 @@ fun SetupWizard(firstRun: Boolean, onExit: () -> Unit) {
     BackHandler(enabled = levels > 0, levels = levels) {
         if (state.step in 1..3) { state.step--; state.error = "" } else onExit()
     }
-    Box(Modifier.fillMaxSize()) {
-        Page(
-            title = if (firstRun && state.step == 0) "欢迎使用" else titles[state.step],
-            subtitle = "第 ${state.step + 1} 步，共 ${titles.size} 步",
-            navigationIcon = {
-                when {
-                    state.step in 1..3 -> BackIcon { state.step--; state.error = "" }
-                    !firstRun && !state.finished -> BackIcon(onExit)
-                }
-            },
-            bottomPadding = 88.dp,
-            header = { SetupProgress(state.step, titles.size) },
-        ) {
-            banner(state.busy, BannerKind.Progress, "busy")
-            banner(state.error, BannerKind.Error, "error")
-            when (state.step) {
-                0 -> setupHost()
-                1 -> setupSource()
-                2 -> setupOptimize()
-                3 -> setupPreferences()
-                else -> setupApply()
+    Page(
+        title = if (firstRun && state.step == 0) "欢迎使用" else titles[state.step],
+        subtitle = "第 ${state.step + 1} 步，共 ${titles.size} 步",
+        navigationIcon = {
+            when {
+                state.step in 1..3 -> BackIcon { state.step--; state.error = "" }
+                !firstRun && !state.finished -> BackIcon(onExit)
             }
-        }
-        Row(
-            Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(MiuixTheme.colorScheme.surface)
-                .padding(horizontal = 12.dp, vertical = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
+        },
+        header = { SetupProgress(state.step, titles.size) },
+        bottomBar = {
             val idle = state.busy.isEmpty()
             when (state.step) {
                 0 -> {
-                    if (firstRun) TextButton("稍后设置", onClick = { state.skipWizard(onExit) }, enabled = idle, modifier = Modifier.weight(1f))
+                    if (firstRun) ActionButton("稍后设置", enabled = idle) { state.skipWizard(onExit) }
                     if (state.core != null && !state.coreInstalled) {
-                        TextButton(if (state.downloading) "下载中…" else "下载内核", onClick = { state.downloadCore() }, enabled = idle,
-                            modifier = Modifier.weight(1f), colors = ButtonDefaults.textButtonColorsPrimary())
+                        ActionButton(if (state.downloading) "下载中…" else "下载内核", primary = true, enabled = idle) { state.downloadCore() }
                     } else {
-                        TextButton("下一步", onClick = { state.step = 1 }, enabled = idle && state.coreInstalled, modifier = Modifier.weight(1f),
-                            colors = ButtonDefaults.textButtonColorsPrimary())
+                        ActionButton("下一步", primary = true, enabled = idle && state.coreInstalled) { state.step = 1 }
                     }
                 }
-                1 -> TextButton("读取并优化", onClick = { state.loadSource() }, enabled = idle, modifier = Modifier.weight(1f),
-                    colors = ButtonDefaults.textButtonColorsPrimary())
-                2 -> TextButton("下一步", onClick = { state.step = 3 }, enabled = idle && state.optimized.isNotEmpty(), modifier = Modifier.weight(1f),
-                    colors = ButtonDefaults.textButtonColorsPrimary())
-                3 -> TextButton(if (state.startNow) "应用并启动" else "应用", onClick = { state.apply() }, enabled = idle,
-                    modifier = Modifier.weight(1f), colors = ButtonDefaults.textButtonColorsPrimary())
+                1 -> ActionButton("读取并优化", primary = true, enabled = idle) { state.loadSource() }
+                2 -> ActionButton("下一步", primary = true, enabled = idle && state.optimized.isNotEmpty()) { state.step = 3 }
+                3 -> ActionButton(if (state.startNow) "应用并启动" else "应用", primary = true, enabled = idle) { state.apply() }
                 else -> {
                     val failed = state.stages.any { it.state == 2 }
-                    if (failed) TextButton("返回修改", onClick = { state.step = 3 }, enabled = idle, modifier = Modifier.weight(1f))
-                    TextButton(if (state.finished) "进入主页" else "请稍候…", onClick = { state.reset(); onExit() },
-                        enabled = idle && state.finished, modifier = Modifier.weight(1f), colors = ButtonDefaults.textButtonColorsPrimary())
+                    if (failed) ActionButton("返回修改", enabled = idle) { state.step = 3 }
+                    ActionButton(if (state.finished) "进入主页" else "请稍候…", primary = true, enabled = idle && state.finished) {
+                        state.reset(); onExit()
+                    }
                 }
             }
+        },
+    ) {
+        banner(state.busy, BannerKind.Progress, "busy")
+        banner(state.error, BannerKind.Error, "error")
+        when (state.step) {
+            0 -> setupHost()
+            1 -> setupSource()
+            2 -> setupOptimize()
+            3 -> setupPreferences()
+            else -> setupApply()
         }
     }
     ConfirmDialog(show = state.confirmOverwrite, title = "替换现有配置？", summary = "当前 config.yaml 会先自动备份，可在「备份」中恢复。",
@@ -436,12 +421,10 @@ fun SetupWizard(firstRun: Boolean, onExit: () -> Unit) {
 
 @Composable
 private fun SetupProgress(step: Int, total: Int) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        repeat(total) { index ->
-            Box(Modifier.weight(1f).height(4.dp).clip(RoundedCornerShape(2.dp))
-                .background(if (index <= step) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.secondaryContainer))
-        }
-    }
+    LinearProgressIndicator(
+        progress = (step + 1).toFloat() / total,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 8.dp),
+    )
 }
 
 private fun androidx.compose.foundation.lazy.LazyListScope.setupHost() {
@@ -452,31 +435,49 @@ private fun androidx.compose.foundation.lazy.LazyListScope.setupHost() {
     }
     if (host != null) {
         group("本机", "host") {
-            InfoRow("设备", listOf(host.string("model"), "Android ${host.string("android")}").filter { it.isNotBlank() }.joinToString(" · "))
-            InfoRow("内核", host.string("kernel").substringBefore('-').ifBlank { "未知" },
-                valueColor = if (host.boolean("kernel_ok")) Tone.muted else Tone.warning)
-            InfoRow("eBPF 支持", if (state.ebpfReady) "可用" else "可能不可用",
-                summary = if (state.ebpfReady) null else "需要 5.10+ 内核、BTF 与 cgroup v2；不满足时服务可能无法启动",
-                valueColor = if (state.ebpfReady) Tone.success else Tone.warning)
-            InfoRow("IPv6", if (host.boolean("ipv6")) "可用" else "无 IPv6 出口")
-            InfoRow("内存", host.string("mem_mb").toLongOrNull()?.let { "${(it + 512) / 1024} GB" } ?: "—")
-            val network = listOf(host.string("ssid").ifBlank { null }, host.string("upstream").ifBlank { null }).filterNotNull()
-            InfoRow("当前网络", network.joinToString(" · ").ifEmpty { "未连接" })
+            CardListGroup {
+                item(key = "device") {
+                    InfoRow("设备", listOf(host.string("model"), "Android ${host.string("android")}").filter { it.isNotBlank() }.joinToString(" · "))
+                }
+                item(key = "kernel") {
+                    InfoRow("内核", host.string("kernel").substringBefore('-').ifBlank { "未知" },
+                        valueColor = if (host.boolean("kernel_ok")) Tone.muted else Tone.warning)
+                }
+                item(key = "ebpf") {
+                    InfoRow("eBPF 支持", if (state.ebpfReady) "可用" else "可能不可用",
+                        summary = if (state.ebpfReady) null else "需要 5.10+ 内核、BTF 与 cgroup v2；不满足时服务可能无法启动",
+                        valueColor = if (state.ebpfReady) Tone.success else Tone.warning)
+                }
+                item(key = "ipv6") { InfoRow("IPv6", if (host.boolean("ipv6")) "可用" else "无 IPv6 出口") }
+                item(key = "memory") {
+                    InfoRow("内存", host.string("mem_mb").toLongOrNull()?.let { "${(it + 512) / 1024} GB" } ?: "—")
+                }
+                item(key = "network") {
+                    val network = listOf(host.string("ssid").ifBlank { null }, host.string("upstream").ifBlank { null }).filterNotNull()
+                    InfoRow("当前网络", network.joinToString(" · ").ifEmpty { "未连接" })
+                }
+            }
         }
     }
     group("内核", "core") {
-        val core = state.core
-        InfoRow("mihomo 内核", when {
-            core == null -> "—"
-            state.coreInstalled -> shortVersion(core.string("version")).ifBlank { "已安装" }
-            else -> "未安装"
-        }, valueColor = if (state.coreInstalled) Tone.success else Tone.warning)
-        if (!state.coreInstalled) {
-            SwitchRow("使用下载镜像", state.useMirror, "通过 ghfast.top 加速 GitHub 下载", enabled = state.busy.isEmpty()) { state.useMirror = it }
+        CardListGroup {
+            item(key = "core") {
+                val core = state.core
+                InfoRow("mihomo 内核", when {
+                    core == null -> "—"
+                    state.coreInstalled -> shortVersion(core.string("version")).ifBlank { "已安装" }
+                    else -> "未安装"
+                }, valueColor = if (state.coreInstalled) Tone.success else Tone.warning)
+            }
+            if (!state.coreInstalled) item(key = "mirror") {
+                SwitchRow("使用下载镜像", state.useMirror, "通过 ghfast.top 加速 GitHub 下载", enabled = state.busy.isEmpty()) { state.useMirror = it }
+            }
         }
-    }
-    if (state.downloading) item(key = "dl") {
-        LinearProgressIndicator(modifier = Modifier.padding(horizontal = 12.dp).padding(bottom = 12.dp).fillMaxWidth())
+        if (state.downloading) {
+            LinearProgressIndicator(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 12.dp),
+            )
+        }
     }
     if (state.host == null && state.busy.isEmpty()) item(key = "retry") {
         ButtonRow { ActionButton("重新检测", primary = true) { state.probe() } }
@@ -486,19 +487,27 @@ private fun androidx.compose.foundation.lazy.LazyListScope.setupHost() {
 private fun androidx.compose.foundation.lazy.LazyListScope.setupSource() {
     val state = SetupState
     group("来源", "source") {
-        SourceOption("订阅链接（推荐）", "机场提供的订阅或 Clash 配置链接，自动识别类型", state.source == SetupSource.Subscription) {
-            state.source = SetupSource.Subscription
-        }
-        SourceOption("内置模板", "填写一个或多个节点订阅，使用内置的分流规则与地区策略组", state.source == SetupSource.Template) {
-            state.source = SetupSource.Template
-        }
-        SourceOption("粘贴配置", "已有的 mihomo / Clash Meta 配置文件内容", state.source == SetupSource.Paste) {
-            state.source = SetupSource.Paste
+        CardListGroup {
+            item(key = "subscription") {
+                SourceOption("订阅链接（推荐）", "机场提供的订阅或 Clash 配置链接，自动识别类型", state.source == SetupSource.Subscription) {
+                    state.source = SetupSource.Subscription
+                }
+            }
+            item(key = "template") {
+                SourceOption("内置模板", "填写一个或多个节点订阅，使用内置的分流规则与地区策略组", state.source == SetupSource.Template) {
+                    state.source = SetupSource.Template
+                }
+            }
+            item(key = "paste") {
+                SourceOption("粘贴配置", "已有的 mihomo / Clash Meta 配置文件内容", state.source == SetupSource.Paste) {
+                    state.source = SetupSource.Paste
+                }
+            }
         }
     }
     when (state.source) {
         SetupSource.Subscription -> group("订阅", "url") {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 InputField("订阅链接", state.url, enabled = state.busy.isEmpty()) { state.url = it }
                 InputField("User-Agent（可选，默认 clash.meta）", state.userAgent, enabled = state.busy.isEmpty()) { state.userAgent = it }
             }
@@ -507,7 +516,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.setupSource() {
             val idle = state.busy.isEmpty()
             state.subs.forEachIndexed { index, sub ->
                 group("订阅 ${index + 1}", "sub$index") {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         fun edit(row: SetupSub) { state.subs = state.subs.toMutableList().also { it[index] = row } }
                         InputField("名称（可选，默认 订阅${index + 1}）", sub.name, enabled = idle) { edit(sub.copy(name = it)) }
                         InputField("订阅地址", sub.url, enabled = idle) { edit(sub.copy(url = it)) }
@@ -523,7 +532,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.setupSource() {
             }
         }
         SetupSource.Paste -> group("配置内容", "paste") {
-            Column(Modifier.padding(16.dp)) {
+            Column(Modifier.fillMaxWidth().padding(16.dp)) {
                 InputField("粘贴 YAML", state.pasted, singleLine = false, minLines = 8, maxLines = 16, enabled = state.busy.isEmpty()) {
                     state.pasted = it
                 }
@@ -539,35 +548,44 @@ private fun androidx.compose.foundation.lazy.LazyListScope.setupSource() {
 
 @Composable
 private fun SourceOption(title: String, summary: String, selected: Boolean, onClick: () -> Unit) {
-    BasicComponent(title = title, summary = summary, onClick = onClick, startAction = {
-        Checkbox(state = if (selected) androidx.compose.ui.state.ToggleableState.On else androidx.compose.ui.state.ToggleableState.Off,
-            onClick = onClick, modifier = Modifier.padding(end = 12.dp))
-    })
+    RadioButtonPreference(title = title, selected = selected, onClick = onClick, summary = summary)
 }
 
 private fun androidx.compose.foundation.lazy.LazyListScope.setupOptimize() {
     val state = SetupState
     if (state.detected.isNotEmpty()) item(key = "detected") { Banner(state.detected, BannerKind.Info) }
     if (state.imported != null && state.source == SetupSource.Subscription) group(null, "mode") {
-        SwitchRow("仅作为节点订阅", state.asProvider, "关闭：使用这份配置的规则；开启：使用内置模板规则", enabled = state.busy.isEmpty()) {
-            state.asProvider = it
-            state.loadSource()
+        CardListGroup {
+            item(key = "provider-mode") {
+                SwitchRow("仅作为节点订阅", state.asProvider, "关闭：使用这份配置的规则；开启：使用内置模板规则", enabled = state.busy.isEmpty()) {
+                    state.asProvider = it
+                    state.loadSource()
+                }
+            }
         }
     }
     state.summary?.let { summary ->
         group("配置概况", "summary") {
-            InfoRow("节点", "${summary.string("proxies")} 个" + if (summary.string("providers") != "0") " · ${summary.string("providers")} 个订阅" else "")
-            InfoRow("策略组", "${summary.string("groups")} 个")
-            InfoRow("规则", "${summary.string("rules")} 条")
+            CardListGroup {
+                item(key = "proxies") {
+                    InfoRow("节点", "${summary.string("proxies")} 个" + if (summary.string("providers") != "0") " · ${summary.string("providers")} 个订阅" else "")
+                }
+                item(key = "groups") { InfoRow("策略组", "${summary.string("groups")} 个") }
+                item(key = "rules") { InfoRow("规则", "${summary.string("rules")} 条") }
+            }
         }
     }
     val required = state.changes.filter { !it.optional }
     val optional = state.changes.filter { it.optional }
     if (required.isNotEmpty()) group("必要调整", "required") {
-        for (change in required) ChangeRow(change)
+        CardListGroup {
+            for (change in required) item(key = change.id) { ChangeRow(change) }
+        }
     }
     if (optional.isNotEmpty()) group("推荐优化", "optional") {
-        for (change in optional) ChangeRow(change)
+        CardListGroup {
+            for (change in optional) item(key = change.id) { ChangeRow(change) }
+        }
     }
     if (state.changes.isEmpty() && state.optimized.isNotEmpty()) item(key = "none") {
         Banner("配置已适合本机，无需调整", BannerKind.Success)
@@ -577,28 +595,37 @@ private fun androidx.compose.foundation.lazy.LazyListScope.setupOptimize() {
 @Composable
 private fun ChangeRow(change: SetupChange) {
     val state = SetupState
-    val checked = change.id !in state.skip
-    BasicComponent(
-        title = change.title,
-        summary = change.detail,
-        onClick = if (change.optional) ({ state.toggle(change) }) else null,
-        startAction = {
-            Checkbox(
-                state = if (checked) androidx.compose.ui.state.ToggleableState.On else androidx.compose.ui.state.ToggleableState.Off,
-                onClick = if (change.optional) ({ state.toggle(change) }) else null,
-                enabled = change.optional && state.busy.isEmpty(),
-                modifier = Modifier.padding(end = 12.dp),
-            )
-        },
-    )
+    if (change.optional) {
+        CheckboxPreference(
+            title = change.title,
+            summary = change.detail,
+            checked = change.id !in state.skip,
+            onCheckedChange = { state.toggle(change) },
+            enabled = state.busy.isEmpty(),
+        )
+    } else {
+        BasicComponent(
+            title = change.title,
+            summary = change.detail,
+            startAction = {
+                Checkbox(state = ToggleableState.On, onClick = null, enabled = false)
+            },
+        )
+    }
 }
 
 private fun androidx.compose.foundation.lazy.LazyListScope.setupPreferences() {
     val state = SetupState
     group("运行", "run") {
-        SwitchRow("开机自启", state.autostart, "开机后自动启动代理") { state.autostart = it }
-        SwitchRow("共享代理", state.tethering, "热点、USB、蓝牙共享的设备也走代理") { state.tethering = it }
-        SwitchRow("完成后立即启动", state.startNow) { state.startNow = it }
+        CardListGroup {
+            item(key = "autostart") {
+                SwitchRow("开机自启", state.autostart, "开机后自动启动代理") { state.autostart = it }
+            }
+            item(key = "tethering") {
+                SwitchRow("共享代理", state.tethering, "热点、USB、蓝牙共享的设备也走代理") { state.tethering = it }
+            }
+            item(key = "start-now") { SwitchRow("完成后立即启动", state.startNow) { state.startNow = it } }
+        }
     }
     item(key = "later") {
         Caption("不走代理的应用、Wi-Fi 条件、DNS 与 eBPF 细节可在完成后到「设置」中调整。")
@@ -607,26 +634,28 @@ private fun androidx.compose.foundation.lazy.LazyListScope.setupPreferences() {
 
 private fun androidx.compose.foundation.lazy.LazyListScope.setupApply() {
     val state = SetupState
-    group(null, "stages") {
-        for (stage in state.stages) {
-            BasicComponent(title = stage.title, summary = stage.detail.ifEmpty { null }, startAction = {
-                Box(Modifier.padding(end = 12.dp).size(24.dp), contentAlignment = Alignment.Center) {
-                    when (stage.state) {
-                        0 -> CircularProgressIndicator(size = 18.dp, strokeWidth = 2.dp)
-                        1 -> Icon(MiuixIcons.Regular.Ok, null, tint = Tone.success, modifier = Modifier.size(20.dp))
-                        else -> Icon(MiuixIcons.Regular.Close, null, tint = Tone.danger, modifier = Modifier.size(20.dp))
+    if (state.stages.isNotEmpty()) group(null, "stages") {
+        CardListGroup {
+            for (stage in state.stages) item(key = stage.title) {
+                BasicComponent(title = stage.title, summary = stage.detail.ifEmpty { null }, startAction = {
+                    Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) {
+                        when (stage.state) {
+                            0 -> CircularProgressIndicator(size = 18.dp, strokeWidth = 2.dp)
+                            1 -> Icon(COUIIcons.Ok, null, tint = Tone.success, modifier = Modifier.size(20.dp))
+                            else -> Icon(COUIIcons.Close, null, tint = Tone.danger, modifier = Modifier.size(20.dp))
+                        }
                     }
-                }
-            })
+                })
+            }
         }
     }
     if (state.finished) item(key = "done") {
         Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Box(Modifier.size(56.dp).clip(CircleShape).background(Tone.success.copy(alpha = 0.15f)), contentAlignment = Alignment.Center) {
-                Icon(MiuixIcons.Regular.Ok, null, tint = Tone.success, modifier = Modifier.size(28.dp))
+                Icon(COUIIcons.Ok, null, tint = Tone.success, modifier = Modifier.size(28.dp))
             }
-            Text("设置完成", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = MiuixTheme.colorScheme.onSurface)
+            Text("设置完成", style = COUITheme.textStyles.headlineM, color = COUITheme.colorScheme.labelPrimary)
         }
     }
 }

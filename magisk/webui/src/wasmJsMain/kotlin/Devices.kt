@@ -6,29 +6,23 @@ package mihomo
 // 名单与内核配置页共用 ProfileState 的草稿；只改了名单时拨动开关后自动保存并热重载内核。
 // 设备标签页与首页的「共享设备」卡片共用 SharedDevices。
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import io.github.suqi8.coui.kmp.basic.BasicComponent
+import io.github.suqi8.coui.kmp.basic.BasicComponentDefaults
+import io.github.suqi8.coui.kmp.basic.CardListGroup
+import io.github.suqi8.coui.kmp.basic.Switch
+import io.github.suqi8.coui.kmp.basic.Text
+import io.github.suqi8.coui.kmp.icon.COUIIcons
+import io.github.suqi8.coui.kmp.icon.extended.Refresh
+import io.github.suqi8.coui.kmp.theme.COUITheme
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -42,13 +36,6 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.basic.Switch
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Refresh
-import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 private const val DEVICE_LISTENER = "@listener"
 private const val INC_MAC = "shared.include-mac-address"
@@ -58,7 +45,6 @@ private const val EXC_IP = "shared.exclude-source-cidr"
 private const val DNS_MODE = "shared.dns-mode"
 private val deviceKeys = setOf(INC_MAC, EXC_MAC, INC_IP, EXC_IP, DNS_MODE)
 private val deviceMacPattern = Regex("^([0-9a-f]{2}:){5}[0-9a-f]{2}$")
-private val DeviceDown = Color(0xFF3482FF)
 internal val SHARE_TYPES = listOf("wifi" to "Wi-Fi 热点", "usb" to "USB 网络共享", "bluetooth" to "蓝牙网络共享")
 
 internal data class SharedClient(
@@ -490,16 +476,21 @@ internal fun DeviceRow(
     onClick: (() -> Unit)? = null,
     onChange: (Boolean) -> Unit,
 ) {
-    Row(Modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-        .padding(horizontal = if (compact) 0.dp else 16.dp, vertical = if (compact) 8.dp else 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text(title, fontSize = 16.sp, fontWeight = FontWeight.Medium, color = MiuixTheme.colorScheme.onSurface,
-                maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (detail.isNotEmpty()) Text(detail, fontSize = 12.sp, color = Tone.muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(trafficLine, fontSize = 12.sp, color = if (active) DeviceDown else Tone.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-        Box(Modifier.width(12.dp))
-        Switch(checked = checked, onCheckedChange = onChange, enabled = enabled)
+    val colors = COUITheme.colorScheme
+    BasicComponent(
+        insideMargin = if (compact) PaddingValues(horizontal = 0.dp, vertical = 6.dp) else BasicComponentDefaults.InsideMargin,
+        onClick = onClick,
+        endActions = {
+            Switch(checked = checked, onCheckedChange = onChange, enabled = enabled)
+        },
+    ) {
+        Text(title, style = COUITheme.textStyles.headlineXS, color = colors.labelPrimary,
+            maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (detail.isNotEmpty()) Text(detail, style = COUITheme.textStyles.bodyS, color = colors.labelSecondary,
+            maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(trafficLine, style = COUITheme.textStyles.bodyS,
+            color = if (active) colors.primaryText else colors.labelSecondaryVariant,
+            maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -533,127 +524,158 @@ fun DevicesPage(onBack: (() -> Unit)?, onNavigate: (String) -> Unit) {
     LaunchedEffect(active) { if (active) devices.poll() }
 
     val showBar = state.dirty && !devices.pending
-    Box(Modifier.fillMaxSize()) {
-        Page(title = "设备", navigationIcon = { onBack?.let { BackIcon(it) } }, bottomPadding = if (showBar) 88.dp else 0.dp, actions = {
-            BarAction(MiuixIcons.Regular.Refresh, "刷新设备", enabled = !devices.loading) {
+    Page(
+        title = "设备",
+        navigationIcon = { onBack?.let { BackIcon(it) } },
+        bottomBar = if (showBar) {
+            {
+                ActionButton("撤销", enabled = state.busy.isEmpty()) { devices.discard() }
+                ActionButton("保存并生效", primary = true, enabled = state.busy.isEmpty()) { devices.save() }
+            }
+        } else null,
+        actions = {
+            BarAction(COUIIcons.Refresh, "刷新设备", enabled = !devices.loading) {
                 TetherPolicy.reload()
                 liveScope.launch { devices.readShare(); devices.readClients(); if (LiveOverview.running == true) devices.readTraffic() }
             }
-        }) {
-            banner(state.busy, BannerKind.Progress, "busy")
-            banner(if (devices.pending) "稍后自动保存并热重载…" else "", BannerKind.Progress, "pending")
-            banner(state.error, BannerKind.Error, "error")
-            banner(devices.localError, BannerKind.Error, "local")
-            banner(state.notice, BannerKind.Success, "notice")
-            banner(devices.clientError, BannerKind.Error, "clients")
-            banner(devices.trafficError, BannerKind.Error, "traffic")
-            banner(devices.shareError, BannerKind.Error, "share")
-            banner(TetherPolicy.error.orEmpty(), BannerKind.Error, "policy")
-            banner(if (TetherPolicy.busy) "正在保存共享设置…" else "", BannerKind.Progress, "policy-busy")
-            group("网络共享", "share") {
+        },
+    ) {
+        banner(state.busy, BannerKind.Progress, "busy")
+        banner(if (devices.pending) "稍后自动保存并热重载…" else "", BannerKind.Progress, "pending")
+        banner(state.error, BannerKind.Error, "error")
+        banner(devices.localError, BannerKind.Error, "local")
+        banner(state.notice, BannerKind.Success, "notice")
+        banner(devices.clientError, BannerKind.Error, "clients")
+        banner(devices.trafficError, BannerKind.Error, "traffic")
+        banner(devices.shareError, BannerKind.Error, "share")
+        banner(TetherPolicy.error.orEmpty(), BannerKind.Error, "policy")
+        banner(if (TetherPolicy.busy) "正在保存共享设置…" else "", BannerKind.Progress, "policy-busy")
+        group("网络共享", "share") {
+            val tetherEnabled = TetherPolicy.enabled == true
+            val missingIfaces = if (tetherEnabled) devices.missingIfaces() else emptyList()
+            CardListGroup {
                 for ((type, label) in SHARE_TYPES) {
                     val item = devices.shareItem(type)
                     if (item != null && !item.boolean("supported", true)) continue
-                    val on = item?.boolean("active") == true
-                    val ifaces = devices.shareIfaces(type)
-                    val count = devices.clients.count { it.iface in ifaces }
-                    val summary = when {
-                        devices.shareBusy == type -> if (on) "正在关闭…" else "正在开启…"
-                        item == null -> if (devices.shareError.isEmpty()) "读取中…" else "状态未知"
-                        on && ifaces.isEmpty() -> when (type) {
-                            "usb" -> "已开启，等待数据线连接电脑"
-                            "bluetooth" -> "已开启，等待设备通过蓝牙连接"
-                            else -> "正在启动…"
+                    item(key = "share:$type") {
+                        val on = item?.boolean("active") == true
+                        val ifaces = devices.shareIfaces(type)
+                        val count = devices.clients.count { it.iface in ifaces }
+                        val summary = when {
+                            devices.shareBusy == type -> if (on) "正在关闭…" else "正在开启…"
+                            item == null -> if (devices.shareError.isEmpty()) "读取中…" else "状态未知"
+                            on && ifaces.isEmpty() -> when (type) {
+                                "usb" -> "已开启，等待数据线连接电脑"
+                                "bluetooth" -> "已开启，等待设备通过蓝牙连接"
+                                else -> "正在启动…"
+                            }
+                            on -> "已开启 · ${ifaces.joinToString("、")}" + (if (count > 0) " · $count 台设备" else "")
+                            type == "usb" -> "用数据线把网络共享给电脑"
+                            type == "bluetooth" -> if (item.boolean("radio", true)) "通过蓝牙把网络共享给其它设备" else "蓝牙未打开，开启共享时会自动打开蓝牙"
+                            else -> "开启系统热点"
                         }
-                        on -> "已开启 · ${ifaces.joinToString("、")}" + (if (count > 0) " · $count 台设备" else "")
-                        type == "usb" -> "用数据线把网络共享给电脑"
-                        type == "bluetooth" -> if (item.boolean("radio", true)) "通过蓝牙把网络共享给其它设备" else "蓝牙未打开，开启共享时会自动打开蓝牙"
-                        else -> "开启系统热点"
-                    }
-                    SwitchRow(label, on, summary, enabled = item != null && devices.shareBusy.isEmpty()) { value ->
-                        if (value) devices.setShare(type, true) else confirmOff = type
+                        SwitchRow(label, on, summary, enabled = item != null && devices.shareBusy.isEmpty()) { value ->
+                            if (value) devices.setShare(type, true) else confirmOff = type
+                        }
                     }
                 }
-                SwitchRow("共享设备走代理", TetherPolicy.enabled == true,
-                    when (TetherPolicy.enabled) {
-                        true -> "通过以上方式连入的设备经 mihomo 代理，可在下面逐台选择"
-                        false -> "已关闭：共享出去的设备全部直连"
-                        null -> "读取中…"
-                    }, enabled = TetherPolicy.loaded && !TetherPolicy.busy) { value ->
-                    if (value) TetherPolicy.setEnabled(true) else confirmProxyOff = true
-                }
-                if (TetherPolicy.enabled == true) {
-                    ArrowRow("共享网卡", when (TetherPolicy.mode) {
-                        "all" -> "所有共享网卡上的设备都走代理"
-                        "exclude" -> "除排除的网卡外，其余共享网卡上的设备都走代理"
-                        else -> "只有经这些网卡连入的设备走代理"
-                    }, value = TetherPolicy.summary, enabled = !TetherPolicy.busy) { TetherPolicy.openInterfaces() }
-                    val missing = devices.missingIfaces()
-                    if (missing.isNotEmpty()) {
-                        val excluded = TetherPolicy.mode == "exclude"
-                        ArrowRow("${missing.joinToString("、")} ${if (excluded) "已被排除" else "不在共享网卡里"}",
-                            "经它连入的设备现在不走代理，点此${if (excluded) "取消排除" else "加入"}", value = if (excluded) "取消排除" else "加入",
-                            enabled = !TetherPolicy.busy) { TetherPolicy.addInterfaces(missing) }
+                item(key = "share-proxy") {
+                    SwitchRow("共享设备走代理", TetherPolicy.enabled == true,
+                        when (TetherPolicy.enabled) {
+                            true -> "通过以上方式连入的设备经 mihomo 代理，可在下面逐台选择"
+                            false -> "已关闭：共享出去的设备全部直连"
+                            null -> "读取中…"
+                        }, enabled = TetherPolicy.loaded && !TetherPolicy.busy) { value ->
+                        if (value) TetherPolicy.setEnabled(true) else confirmProxyOff = true
                     }
                 }
-                ArrowRow("热点名称与密码", "在「设备控制」里修改系统热点设置") { onNavigate("enhanced") }
-            }
-            if (state.source == null) return@Page
-            if (!devices.ready) {
-                item(key = "missing") { Caption("当前配置还没有开启透明代理，请先在「设置 › 重新运行向导」里完成本机优化。", Tone.warning) }
-                return@Page
-            }
-            val whitelist = devices.whitelist
-            group("模式", "mode") {
-                DropdownRow("名单模式", listOf("黑名单", "白名单"), if (whitelist) 1 else 0,
-                    summary = if (whitelist) "只有打开开关的设备走代理，其余直接上网" else "默认都走代理，关掉开关的设备直接上网",
-                    enabled = devices.editable) { devices.switchMode(it == 1) }
-            }
-            val clients = devices.sortedClients()
-            group(if (clients.isEmpty()) "已连接的设备" else "已连接的设备（${clients.size}）", "online") {
-                if (clients.isEmpty()) Caption(if (devices.loading) "正在读取…" else "现在没有设备通过热点、USB 或蓝牙连到本机。")
-                for (client in clients) ClientRow(client)
-            }
-            val online = devices.clients.map { it.mac }.toSet()
-            val listedMacs = (if (whitelist) devices.includeMac else devices.excludeMac).filter { it !in online }
-            val listedIps = if (whitelist) devices.includeIp else devices.excludeIp
-            if (listedMacs.isNotEmpty() || listedIps.isNotEmpty()) {
-                group("名单里的其它条目", "listed") {
-                    for (mac in listedMacs) {
-                        DeviceRow(mac, "当前未连接", "把开关拨回默认即从名单移除", active = false,
-                            checked = devices.proxiedMac(mac), enabled = devices.editable) { devices.toggle(mac, it) }
+                if (tetherEnabled) {
+                    item(key = "share-ifaces") {
+                        ArrowRow("共享网卡", when (TetherPolicy.mode) {
+                            "all" -> "所有共享网卡上的设备都走代理"
+                            "exclude" -> "除排除的网卡外，其余共享网卡上的设备都走代理"
+                            else -> "只有经这些网卡连入的设备走代理"
+                        }, value = TetherPolicy.summary, enabled = !TetherPolicy.busy) { TetherPolicy.openInterfaces() }
                     }
-                    for (entry in listedIps) {
-                        val proxy = whitelist
-                        val traffic = devices.trafficOfEntry(entry)
-                        DeviceRow(entry, "按 IP / 网段", devices.trafficLine(traffic, proxy),
-                            active = proxy && traffic?.let { it.downRate + it.upRate > 0 } == true,
-                            checked = proxy, enabled = devices.editable) { devices.toggleIp(entry, it) }
+                    if (missingIfaces.isNotEmpty()) {
+                        item(key = "share-missing") {
+                            val excluded = TetherPolicy.mode == "exclude"
+                            ArrowRow("${missingIfaces.joinToString("、")} ${if (excluded) "已被排除" else "不在共享网卡里"}",
+                                "经它连入的设备现在不走代理，点此${if (excluded) "取消排除" else "加入"}", value = if (excluded) "取消排除" else "加入",
+                                enabled = !TetherPolicy.busy) { TetherPolicy.addInterfaces(missingIfaces) }
+                        }
                     }
                 }
-            }
-            group(null, "add") {
-                ArrowRow("手动添加", if (devices.ipSupported) "按 MAC 地址或 IP / 网段添加" else "按 MAC 地址添加还没连上的设备",
-                    enabled = devices.editable) { adding = true }
-                ArrowRow("共享高级设置", "接管方式、共享设备的 DNS 等") { onNavigate("network") }
-            }
-            item(key = "note") {
-                Caption("名单在内核的 eBPF 程序里按设备的 MAC 或来源 IP 判断（任一命中即算）：不走代理的设备连接直接放行，DNS 也不经过 mihomo，" +
-                    "所以只能统计走代理设备的速率与流量。拨动开关后自动保存并热重载内核，共享设备已有的连接会断开重连一次。" +
-                    "按 MAC 最可靠；部分手机连热点时使用随机 MAC，请在该设备上对本热点关闭随机 MAC。" +
-                    (if (devices.trafficUnsupported) "当前内核不支持按设备统计流量，更新内核后显示每台设备的速率与流量。" else ""))
+                item(key = "share-hotspot") {
+                    ArrowRow("热点名称与密码", "在「设备控制」里修改系统热点设置") { onNavigate("enhanced") }
+                }
             }
         }
-        if (showBar) {
-            Row(
-                Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(MiuixTheme.colorScheme.surface)
-                    .padding(horizontal = 12.dp, vertical = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                TextButton("撤销", onClick = { devices.discard() }, enabled = state.busy.isEmpty(), modifier = Modifier.weight(1f))
-                TextButton("保存并生效", onClick = { devices.save() }, enabled = state.busy.isEmpty(), modifier = Modifier.weight(1f),
-                    colors = ButtonDefaults.textButtonColorsPrimary())
+        if (state.source == null) return@Page
+        if (!devices.ready) {
+            item(key = "missing") { Caption("当前配置还没有开启透明代理，请先在「设置 › 重新运行向导」里完成本机优化。", Tone.warning) }
+            return@Page
+        }
+        val whitelist = devices.whitelist
+        group("模式", "mode") {
+            CardListGroup {
+                item(key = "mode") {
+                    DropdownRow("名单模式", listOf("黑名单", "白名单"), if (whitelist) 1 else 0,
+                        summary = if (whitelist) "只有打开开关的设备走代理，其余直接上网" else "默认都走代理，关掉开关的设备直接上网",
+                        enabled = devices.editable) { devices.switchMode(it == 1) }
+                }
             }
+        }
+        val clients = devices.sortedClients()
+        group(if (clients.isEmpty()) "已连接的设备" else "已连接的设备（${clients.size}）", "online") {
+            if (clients.isEmpty()) {
+                Caption(if (devices.loading) "正在读取…" else "现在没有设备通过热点、USB 或蓝牙连到本机。")
+            } else {
+                CardListGroup {
+                    for (client in clients) item(key = "online:${client.mac}") { ClientRow(client) }
+                }
+            }
+        }
+        val online = devices.clients.map { it.mac }.toSet()
+        val listedMacs = (if (whitelist) devices.includeMac else devices.excludeMac).filter { it !in online }
+        val listedIps = if (whitelist) devices.includeIp else devices.excludeIp
+        if (listedMacs.isNotEmpty() || listedIps.isNotEmpty()) {
+            group("名单里的其它条目", "listed") {
+                CardListGroup {
+                    for (mac in listedMacs) {
+                        item(key = "listed-mac:$mac") {
+                            DeviceRow(mac, "当前未连接", "把开关拨回默认即从名单移除", active = false,
+                                checked = devices.proxiedMac(mac), enabled = devices.editable) { devices.toggle(mac, it) }
+                        }
+                    }
+                    for (entry in listedIps) {
+                        item(key = "listed-ip:$entry") {
+                            val proxy = whitelist
+                            val traffic = devices.trafficOfEntry(entry)
+                            DeviceRow(entry, "按 IP / 网段", devices.trafficLine(traffic, proxy),
+                                active = proxy && traffic?.let { it.downRate + it.upRate > 0 } == true,
+                                checked = proxy, enabled = devices.editable) { devices.toggleIp(entry, it) }
+                        }
+                    }
+                }
+            }
+        }
+        group(null, "add") {
+            CardListGroup {
+                item(key = "add-manual") {
+                    ArrowRow("手动添加", if (devices.ipSupported) "按 MAC 地址或 IP / 网段添加" else "按 MAC 地址添加还没连上的设备",
+                        enabled = devices.editable) { adding = true }
+                }
+                item(key = "add-advanced") {
+                    ArrowRow("共享高级设置", "接管方式、共享设备的 DNS 等") { onNavigate("network") }
+                }
+            }
+        }
+        item(key = "note") {
+            Caption("名单在内核的 eBPF 程序里按设备的 MAC 或来源 IP 判断（任一命中即算）：不走代理的设备连接直接放行，DNS 也不经过 mihomo，" +
+                "所以只能统计走代理设备的速率与流量。拨动开关后自动保存并热重载内核，共享设备已有的连接会断开重连一次。" +
+                "按 MAC 最可靠；部分手机连热点时使用随机 MAC，请在该设备上对本热点关闭随机 MAC。" +
+                (if (devices.trafficUnsupported) "当前内核不支持按设备统计流量，更新内核后显示每台设备的速率与流量。" else ""))
         }
     }
     TetherPolicy.Sheet()

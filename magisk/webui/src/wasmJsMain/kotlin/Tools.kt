@@ -1,11 +1,12 @@
 package mihomo
 
-// 工具页：配置原文、备份、内核、日志。状态对象保留原有的串行执行与确认语义，界面改为 Miuix 设置页样式。
+// 工具页：配置原文、备份、内核、日志。状态对象保留原有的串行执行与确认语义，界面改为 COUI 设置页样式。
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -15,7 +16,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.background
 import androidx.compose.ui.draw.clip
-import top.yukonga.miuix.kmp.icon.extended.Report
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -33,26 +33,28 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
-import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.basic.TextField
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Backup
-import top.yukonga.miuix.kmp.icon.extended.Notes
-import top.yukonga.miuix.kmp.icon.extended.Refresh
-import top.yukonga.miuix.kmp.icon.extended.Redo
-import top.yukonga.miuix.kmp.icon.extended.Search
-import top.yukonga.miuix.kmp.icon.extended.Undo
-import top.yukonga.miuix.kmp.basic.SmallTopAppBar
+import io.github.suqi8.coui.kmp.basic.ButtonDefaults
+import io.github.suqi8.coui.kmp.basic.Card
+import io.github.suqi8.coui.kmp.basic.CardDefaults
+import io.github.suqi8.coui.kmp.basic.CardListGroup
+import io.github.suqi8.coui.kmp.basic.LinearProgressIndicator
+import io.github.suqi8.coui.kmp.basic.SmallTopAppBar
+import io.github.suqi8.coui.kmp.basic.Text
+import io.github.suqi8.coui.kmp.basic.TextButton
+import io.github.suqi8.coui.kmp.icon.COUIIcons
+import io.github.suqi8.coui.kmp.icon.extended.Backup
+import io.github.suqi8.coui.kmp.icon.extended.Notes
+import io.github.suqi8.coui.kmp.icon.extended.Redo
+import io.github.suqi8.coui.kmp.icon.extended.Refresh
+import io.github.suqi8.coui.kmp.icon.extended.Report
+import io.github.suqi8.coui.kmp.icon.extended.Search
+import io.github.suqi8.coui.kmp.icon.extended.Undo
+import io.github.suqi8.coui.kmp.theme.COUITheme
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Alignment
-import top.yukonga.miuix.kmp.theme.MiuixTheme
 import kotlin.time.TimeSource
 
 private const val toolsDefaultRepo = "liuran001/mihomo"
@@ -339,18 +341,24 @@ fun ConfigPage(onBack: () -> Unit, onNavigate: (String) -> Unit) {
     val errors = problems.orEmpty().filter { it.error }
     Box(Modifier.fillMaxSize()) {
         Page(title = "配置文件", navigationIcon = { BackIcon(onBack) }, actions = {
-            BarAction(MiuixIcons.Regular.Refresh, "重新读取", enabled = toolsIdle) {
+            BarAction(COUIIcons.Refresh, "重新读取", enabled = toolsIdle) {
                 if (state.dirty) state.confirmRefresh = true else state.read()
             }
         }) {
             workBanner(state.work)
             group("config.yaml") {
-                InfoRow("大小", formatBytes(state.content.encodeToByteArray().size.toDouble()))
-                InfoRow("行数", state.content.count { it == '\n' }.toString())
-                if (state.dirty) InfoRow("状态", "有未保存修改", valueColor = Tone.warning)
-                ArrowRow("编辑原文", "适合熟悉 YAML 的用户", enabled = state.loaded && toolsIdle) { onNavigate("config-edit") }
-                ArrowRow("按字段编辑", "DNS、eBPF、订阅等常用项") { onNavigate("profile") }
-                ArrowRow("备份", "每次保存前自动备份，保留最近 10 份", startIcon = MiuixIcons.Regular.Backup) { onNavigate("backups") }
+                CardListGroup {
+                    item(key = "size") { InfoRow("大小", formatBytes(state.content.encodeToByteArray().size.toDouble())) }
+                    item(key = "lines") { InfoRow("行数", state.content.count { it == '\n' }.toString()) }
+                    if (state.dirty) item(key = "status") { InfoRow("状态", "有未保存修改", valueColor = Tone.warning) }
+                    item(key = "edit") {
+                        ArrowRow("编辑原文", "适合熟悉 YAML 的用户", enabled = state.loaded && toolsIdle) { onNavigate("config-edit") }
+                    }
+                    item(key = "fields") { ArrowRow("按字段编辑", "DNS、eBPF、订阅等常用项") { onNavigate("profile") } }
+                    item(key = "backups") {
+                        ArrowRow("备份", "每次保存前自动备份，保留最近 10 份", startIcon = COUIIcons.Backup) { onNavigate("backups") }
+                    }
+                }
             }
             if (state.dirty) item(key = "save") {
                 ButtonRow {
@@ -381,47 +389,69 @@ fun ConfigEditorPage(onBack: () -> Unit) {
     LaunchedEffect(Unit) { if (!state.attempted) state.read() }
     val problems = rememberYamlLint(state.content, enabled = state.loaded)
     val errors = problems.orEmpty().filter { it.error }
-    val colors = MiuixTheme.colorScheme
-    Column(Modifier.fillMaxSize().background(colors.surface)) {
+    val colors = COUITheme.colorScheme
+    val wide = LocalWideLayout.current
+    Column(Modifier.fillMaxSize().background(colors.backgroundWithCard)) {
         SmallTopAppBar(
             title = "配置原文",
             navigationIcon = { BackIcon(onBack) },
             actions = {
-                BarAction(MiuixIcons.Regular.Undo, "撤销", enabled = state.loaded) { editor.undo() }
-                BarAction(MiuixIcons.Regular.Redo, "重做", enabled = state.loaded) { editor.redo() }
-                BarAction(MiuixIcons.Regular.Search, "查找", enabled = state.loaded) { searching = !searching; matches = null }
+                BarAction(COUIIcons.Undo, "撤销", enabled = state.loaded) { editor.undo() }
+                BarAction(COUIIcons.Redo, "重做", enabled = state.loaded) { editor.redo() }
+                BarAction(COUIIcons.Search, "查找", enabled = state.loaded) { searching = !searching; matches = null }
             },
             defaultWindowInsetsPadding = false,
-            color = colors.surface,
+            color = colors.backgroundWithCard,
         )
-        if (searching) Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = 8.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            NativeField("查找", query, Modifier.weight(1f)) { query = it; matches = null }
-            TextButton("上一个", onClick = { matches = editor.find(query, backward = true) }, enabled = query.isNotEmpty())
-            TextButton("下一个", onClick = { matches = editor.find(query) }, enabled = query.isNotEmpty(),
-                colors = ButtonDefaults.textButtonColorsPrimary())
+        if (searching) {
+            if (wide) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    NativeField("查找", query, Modifier.weight(1f)) { query = it; matches = null }
+                    TextButton("上一个", onClick = { matches = editor.find(query, backward = true) }, enabled = query.isNotEmpty(),
+                        minWidth = 0.dp, insideMargin = PaddingValues(horizontal = 10.dp, vertical = 8.dp))
+                    TextButton("下一个", onClick = { matches = editor.find(query) }, enabled = query.isNotEmpty(),
+                        minWidth = 0.dp, insideMargin = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                        colors = ButtonDefaults.textButtonColorsPrimary())
+                }
+            } else {
+                Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    NativeField("查找", query, Modifier.fillMaxWidth()) { query = it; matches = null }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TextButton("上一个", onClick = { matches = editor.find(query, backward = true) }, enabled = query.isNotEmpty(),
+                            modifier = Modifier.weight(1f), minWidth = 0.dp,
+                            insideMargin = PaddingValues(horizontal = 8.dp, vertical = 8.dp))
+                        TextButton("下一个", onClick = { matches = editor.find(query) }, enabled = query.isNotEmpty(),
+                            modifier = Modifier.weight(1f), minWidth = 0.dp,
+                            insideMargin = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
+                            colors = ButtonDefaults.textButtonColorsPrimary())
+                    }
+                }
+            }
         }
-        if (state.work.error.isNotEmpty()) Text(state.work.error, fontSize = 13.sp, color = Tone.danger,
+        if (state.work.error.isNotEmpty()) Text(state.work.error, style = COUITheme.textStyles.bodyS, color = Tone.danger,
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
         Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp).clip(RoundedCornerShape(12.dp))
-            .background(colors.surfaceContainerHighest)) {
+            .background(colors.backgroundElevated)) {
             if (state.loaded) CodeEditor(state.content, { state.content = it }, editor, Modifier.fillMaxSize(),
                 errorLines = errors.mapNotNull { it.line.takeIf { line -> line > 0 } }.toSet())
-            else Text(if (toolsActiveWork === state.work) state.work.status else "未读取配置", fontSize = 14.sp, color = Tone.muted,
-                modifier = Modifier.align(Alignment.Center))
+            else Text(if (toolsActiveWork === state.work) state.work.status else "未读取配置",
+                style = COUITheme.textStyles.bodyM, color = Tone.muted, modifier = Modifier.align(Alignment.Center))
         }
         // 状态栏：光标位置、匹配数、校验结果（点按依次跳到出问题的行）
         val problem = problems?.getOrNull(problemIndex % problems.size.coerceAtLeast(1))
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("${editor.line}:${editor.column}" + (matches?.let { if (it == 0) " · 无匹配" else " · $it 处匹配" } ?: ""),
-                fontSize = 12.sp, color = Tone.muted, fontFamily = FontFamily.Monospace)
+                style = COUITheme.textStyles.bodyS, fontSize = 12.sp, color = Tone.muted, fontFamily = FontFamily.Monospace)
             Spacer(Modifier.width(12.dp))
             when {
                 problems == null -> Unit
-                problems.isEmpty() -> Text("YAML 格式正确", fontSize = 12.sp, color = Tone.success)
+                problems.isEmpty() -> Text("YAML 格式正确", style = COUITheme.textStyles.bodyS, fontSize = 12.sp, color = Tone.success)
                 problem != null -> Text((if (problem.line > 0) "第 ${problem.line} 行：" else "") + problem.message +
                     if (problems.size > 1) "（共 ${problems.size} 处，点按切换）" else "",
-                    fontSize = 12.sp, lineHeight = 16.sp, maxLines = 2, color = if (problem.error) Tone.danger else Tone.warning,
+                    style = COUITheme.textStyles.bodyS, fontSize = 12.sp, lineHeight = 16.sp, maxLines = 2,
+                    color = if (problem.error) Tone.danger else Tone.warning,
                     modifier = Modifier.weight(1f).clickable {
                         if (problem.line > 0) editor.goto(problem.line)
                         problemIndex = (problemIndex + 1) % problems.size
@@ -429,9 +459,13 @@ fun ConfigEditorPage(onBack: () -> Unit) {
             }
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            TextButton("放弃修改", onClick = { state.content = state.baseline }, enabled = state.dirty && toolsIdle, modifier = Modifier.weight(1f))
+            TextButton("放弃修改", onClick = { state.content = state.baseline }, enabled = state.dirty && toolsIdle,
+                modifier = Modifier.weight(1f), minWidth = 0.dp,
+                insideMargin = PaddingValues(horizontal = 8.dp, vertical = 12.dp))
             TextButton("保存", onClick = { confirmSave = true }, enabled = state.dirty && toolsIdle && errors.isEmpty(),
-                modifier = Modifier.weight(1f), colors = ButtonDefaults.textButtonColorsPrimary())
+                modifier = Modifier.weight(1f), minWidth = 0.dp,
+                insideMargin = PaddingValues(horizontal = 8.dp, vertical = 12.dp),
+                colors = ButtonDefaults.textButtonColorsPrimary())
         }
     }
     SaveDialog(confirmSave, onDismiss = { confirmSave = false }) { mode -> confirmSave = false; state.save(mode) }
@@ -442,18 +476,22 @@ fun BackupsPage(onBack: () -> Unit) {
     val state = ToolsBackups
     LaunchedEffect(Unit) { if (!state.attempted || state.dirty) state.refresh() }
     Page(title = "备份", navigationIcon = { BackIcon(onBack) }, actions = {
-        BarAction(MiuixIcons.Regular.Refresh, "刷新", enabled = toolsIdle) { state.refresh() }
+        BarAction(COUIIcons.Refresh, "刷新", enabled = toolsIdle) { state.refresh() }
     }) {
         workBanner(state.work)
-        if (state.loaded && state.list.isEmpty()) item(key = "empty") { EmptyState(MiuixIcons.Regular.Backup, "暂无备份，保存配置后自动生成") }
+        if (state.loaded && state.list.isEmpty()) item(key = "empty") { EmptyState(COUIIcons.Backup, "暂无备份，保存配置后自动生成") }
         if (state.list.isNotEmpty()) group("自动备份", "list") {
-            for (backup in state.list) {
-                val name = backup.string("name")
-                ArrowRow(backupTitle(name), toolsBackupSize(backup), enabled = toolsIdle) {
-                    state.work.run("读取 $name…") {
-                        state.preview = request("backupRead", json("name" to name)).string("content")
-                        state.previewName = name
-                        status = ""
+            CardListGroup {
+                for (backup in state.list) {
+                    val name = backup.string("name")
+                    item(key = name) {
+                        ArrowRow(backupTitle(name), toolsBackupSize(backup), enabled = toolsIdle) {
+                            state.work.run("读取 $name…") {
+                                state.preview = request("backupRead", json("name" to name)).string("content")
+                                state.previewName = name
+                                status = ""
+                            }
+                        }
                     }
                 }
             }
@@ -462,14 +500,19 @@ fun BackupsPage(onBack: () -> Unit) {
     val name = state.previewName
     Sheet(show = name != null, title = name?.let { backupTitle(it) }.orEmpty(), onDismissRequest = { state.previewName = null }) {
         Column(Modifier.fillMaxWidth().padding(bottom = 16.dp)) {
-            Card(Modifier.heightIn(max = 380.dp)) {
+            Card(Modifier.fillMaxWidth().heightIn(max = 380.dp),
+                colors = CardDefaults.defaultColors(color = COUITheme.colorScheme.container4)) {
                 Box(Modifier.verticalScroll(rememberScrollState())) { CodeBlock(state.preview) }
             }
-            Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 TextButton("删除", onClick = { state.confirmation = ToolsBackupConfirmation(name.orEmpty(), false) },
-                    enabled = toolsIdle, modifier = Modifier.weight(1f), colors = ButtonDefaults.textButtonColors(textColor = MiuixTheme.colorScheme.error))
+                    enabled = toolsIdle, modifier = Modifier.weight(1f), minWidth = 0.dp,
+                    insideMargin = PaddingValues(horizontal = 8.dp, vertical = 12.dp),
+                    colors = ButtonDefaults.textButtonColors(textColor = COUITheme.colorScheme.error))
                 TextButton("恢复", onClick = { state.confirmation = ToolsBackupConfirmation(name.orEmpty(), true) },
-                    enabled = toolsIdle, modifier = Modifier.weight(1f), colors = ButtonDefaults.textButtonColorsPrimary())
+                    enabled = toolsIdle, modifier = Modifier.weight(1f), minWidth = 0.dp,
+                    insideMargin = PaddingValues(horizontal = 8.dp, vertical = 12.dp),
+                    colors = ButtonDefaults.textButtonColorsPrimary())
             }
         }
     }
@@ -499,35 +542,43 @@ fun CorePage(onBack: () -> Unit) {
     var editing by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(Unit) { if (!state.attempted) state.refresh(settings = true) }
     Page(title = "内核", navigationIcon = { BackIcon(onBack) }, actions = {
-        BarAction(MiuixIcons.Regular.Refresh, "刷新", enabled = toolsIdle) { state.refresh(settings = true) }
+        BarAction(COUIIcons.Refresh, "刷新", enabled = toolsIdle) { state.refresh(settings = true) }
     }) {
         workBanner(state.work)
         if (toolsActiveWork === state.work && state.work.longDownload) item(key = "progress") {
-            LinearProgressIndicator(modifier = Modifier.padding(horizontal = 12.dp).padding(bottom = 12.dp).fillMaxWidth())
+            LinearProgressIndicator(modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 12.dp).fillMaxWidth())
         }
         val info = state.info
         group("当前内核") {
-            InfoRow("状态", when {
-                info == null -> "—"
-                info.boolean("installed") -> "已安装"
-                else -> "未安装"
-            }, valueColor = if (info?.boolean("installed") == true) Tone.success else Tone.warning)
-            if (info?.boolean("installed") == true) {
-                // "Mihomo Meta <版本> android arm64 with go1.x <构建时间>" 拆成几行显示
-                val raw = info.string("version").trim()
-                val words = raw.removePrefix("Mihomo").trim().removePrefix("Meta").trim().split(Regex("\\s+"))
-                InfoRow("版本", shortVersion(raw).ifBlank { "未知" })
-                val with = words.indexOf("with")
-                if (with > 1) InfoRow("平台", words.subList(1, with).joinToString(" "))
-                if (with >= 0 && with + 1 < words.size) InfoRow("构建", words.subList(with + 1, words.size).joinToString(" "))
+            CardListGroup {
+                item(key = "status") {
+                    InfoRow("状态", when {
+                        info == null -> "—"
+                        info.boolean("installed") -> "已安装"
+                        else -> "未安装"
+                    }, valueColor = if (info?.boolean("installed") == true) Tone.success else Tone.warning)
+                }
+                if (info?.boolean("installed") == true) {
+                    // "Mihomo Meta <版本> android arm64 with go1.x <构建时间>" 拆成几行显示
+                    val raw = info.string("version").trim()
+                    val words = raw.removePrefix("Mihomo").trim().removePrefix("Meta").trim().split(Regex("\\s+"))
+                    val with = words.indexOf("with")
+                    item(key = "version") { InfoRow("版本", shortVersion(raw).ifBlank { "未知" }) }
+                    if (with > 1) item(key = "platform") { InfoRow("平台", words.subList(1, with).joinToString(" ")) }
+                    if (with >= 0 && with + 1 < words.size) item(key = "build") { InfoRow("构建", words.subList(with + 1, words.size).joinToString(" ")) }
+                }
             }
         }
         val installed = info?.boolean("installed") == true
         val latest = state.latest
         if (installed && latest != null) group("更新") {
             val newest = latest.string("latest")
-            InfoRow("最新版本", newest.ifBlank { "无法识别" },
-                valueColor = if (latest.boolean("update_available")) Tone.warning else Tone.success)
+            CardListGroup {
+                item(key = "latest") {
+                    InfoRow("最新版本", newest.ifBlank { "无法识别" },
+                        valueColor = if (latest.boolean("update_available")) Tone.warning else Tone.success)
+                }
+            }
             Caption(if (latest.boolean("update_available")) "有新版本，更新后重启服务即可使用" else "当前已是最新版本")
         }
         item(key = "actions") {
@@ -551,9 +602,17 @@ fun CorePage(onBack: () -> Unit) {
             }
         }
         group("下载来源") {
-            ArrowRow("GitHub 仓库", value = state.repo.ifBlank { toolsDefaultRepo }, enabled = toolsIdle) { editing = "repo" }
-            ArrowRow("版本标签", "留空使用最新版本", value = state.tag.ifBlank { "最新" }, enabled = toolsIdle) { editing = "tag" }
-            ArrowRow("下载镜像", "国内网络建议填写，如 https://ghfast.top/", value = state.mirror.ifBlank { "直连" }, enabled = toolsIdle) { editing = "mirror" }
+            CardListGroup {
+                item(key = "repo") {
+                    ArrowRow("GitHub 仓库", value = state.repo.ifBlank { toolsDefaultRepo }, enabled = toolsIdle) { editing = "repo" }
+                }
+                item(key = "tag") {
+                    ArrowRow("版本标签", "留空使用最新版本", value = state.tag.ifBlank { "最新" }, enabled = toolsIdle) { editing = "tag" }
+                }
+                item(key = "mirror") {
+                    ArrowRow("下载镜像", "国内网络建议填写，如 https://ghfast.top/", value = state.mirror.ifBlank { "直连" }, enabled = toolsIdle) { editing = "mirror" }
+                }
+            }
         }
         if (state.settingsDirty) item(key = "save") {
             ButtonRow {
@@ -610,21 +669,21 @@ fun LogsPage(onBack: () -> Unit) {
         }
     }
     Page(title = "日志", subtitle = "最近 300 行，最新的在上", fullWidth = true, navigationIcon = { BackIcon(onBack) }, actions = {
-        BarAction(MiuixIcons.Regular.Report, "诊断信息", enabled = toolsIdle) { state.collect() }
-        BarAction(MiuixIcons.Regular.Refresh, "刷新", enabled = toolsIdle) { state.refresh() }
+        BarAction(COUIIcons.Report, "诊断信息", enabled = toolsIdle) { state.collect() }
+        BarAction(COUIIcons.Refresh, "刷新", enabled = toolsIdle) { state.refresh() }
     }) {
         if (toolsActiveWork === state.work) banner(state.work.status, BannerKind.Progress, "work")
         banner(state.work.error, BannerKind.Error, "error")
         val content = state.content
-        if (content != null && entries.isEmpty()) item(key = "empty") { EmptyState(MiuixIcons.Regular.Notes, "暂无日志") }
+        if (content != null && entries.isEmpty()) item(key = "empty") { EmptyState(COUIIcons.Notes, "暂无日志") }
         if (entries.isNotEmpty()) {
             item(key = "filter") {
                 Column {
                     LogLevelChips(level, counts) { level = it }
-                    NativeField("搜索日志", query, Modifier.padding(horizontal = 12.dp).padding(bottom = 8.dp)) { query = it }
+                    NativeField("搜索日志", query, Modifier.padding(horizontal = 12.dp).padding(bottom = 8.dp), search = true) { query = it }
                 }
             }
-            if (shown.isEmpty()) item(key = "none") { EmptyState(MiuixIcons.Regular.Notes, "没有匹配的日志") }
+            if (shown.isEmpty()) item(key = "none") { EmptyState(COUIIcons.Notes, "没有匹配的日志") }
             items(shown.size) { index -> LogLine(shown[index]) }
         }
     }
@@ -632,21 +691,21 @@ fun LogsPage(onBack: () -> Unit) {
     Sheet(show = report != null, title = "诊断信息", onDismissRequest = { state.diagnostics = null }) {
         Column(Modifier.fillMaxWidth().padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("包含设备、Root、模块与内核版本、网络状态和最近日志。订阅链接、密钥、UUID 与公网地址已隐去，反馈问题时整段粘贴即可。",
-                fontSize = 13.sp, lineHeight = 18.sp, color = Tone.muted)
+                style = COUITheme.textStyles.bodyS, color = Tone.muted)
             androidx.compose.foundation.text.selection.SelectionContainer {
-                Text(report.orEmpty(), fontSize = 11.sp, lineHeight = 15.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
-                    color = MiuixTheme.colorScheme.onSurface,
+                Text(report.orEmpty(), style = COUITheme.textStyles.bodyS, fontSize = 11.sp, lineHeight = 15.sp,
+                    fontFamily = FontFamily.Monospace, color = COUITheme.colorScheme.labelPrimary,
                     modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp)
-                        .clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
-                        .background(MiuixTheme.colorScheme.secondaryContainer)
-                        .verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(12.dp))
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(COUITheme.colorScheme.container4)
+                        .verticalScroll(rememberScrollState()).padding(12.dp))
             }
-            if (state.copied.isNotEmpty()) Text(state.copied, fontSize = 13.sp, color = Tone.success)
+            if (state.copied.isNotEmpty()) Text(state.copied, style = COUITheme.textStyles.bodyS, color = Tone.success)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                TextButton("关闭", onClick = { state.diagnostics = null }, modifier = Modifier.weight(1f))
-                TextButton("复制全部", modifier = Modifier.weight(1f), colors = ButtonDefaults.textButtonColorsPrimary(), onClick = {
+                ActionButton("关闭") { state.diagnostics = null }
+                ActionButton("复制全部", primary = true) {
                     state.copied = if (copyText(report.orEmpty())) "已复制到剪贴板" else "复制失败，请长按文字手动选择"
-                })
+                }
             }
         }
     }
@@ -708,14 +767,16 @@ fun ModuleUpdatePage(onBack: () -> Unit) {
     Page(title = "模块更新", navigationIcon = { BackIcon(onBack) }) {
         workBanner(state.work)
         if (toolsActiveWork === state.work && state.work.longDownload) item(key = "progress") {
-            LinearProgressIndicator(modifier = Modifier.padding(horizontal = 12.dp).padding(bottom = 12.dp).fillMaxWidth())
+            LinearProgressIndicator(modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 12.dp).fillMaxWidth())
         }
         val latest = state.latest
         group("版本") {
-            InfoRow("当前版本", state.current?.string("current")?.ifBlank { "未知" } ?: "—")
-            if (latest != null) {
-                InfoRow("最新版本", latest.string("latest").ifBlank { "未知" },
-                    valueColor = if (latest.boolean("update_available")) Tone.warning else Tone.success)
+            CardListGroup {
+                item(key = "current") { InfoRow("当前版本", state.current?.string("current")?.ifBlank { "未知" } ?: "—") }
+                if (latest != null) item(key = "latest") {
+                    InfoRow("最新版本", latest.string("latest").ifBlank { "未知" },
+                        valueColor = if (latest.boolean("update_available")) Tone.warning else Tone.success)
+                }
             }
             Caption("升级后立即生效，不用重启手机；代理不会中断")
         }

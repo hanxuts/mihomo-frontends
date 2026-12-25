@@ -8,6 +8,7 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -33,7 +34,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import kotlinx.coroutines.delay
 import androidx.compose.ui.unit.dp
@@ -42,14 +42,16 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
-import top.yukonga.miuix.kmp.basic.BasicComponent
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Add
-import top.yukonga.miuix.kmp.icon.extended.Sort
-import top.yukonga.miuix.kmp.theme.MiuixTheme
+import io.github.suqi8.coui.kmp.basic.BasicComponent
+import io.github.suqi8.coui.kmp.basic.ButtonDefaults
+import io.github.suqi8.coui.kmp.basic.CardListGroup
+import io.github.suqi8.coui.kmp.basic.CardListGroupScope
+import io.github.suqi8.coui.kmp.basic.Text
+import io.github.suqi8.coui.kmp.basic.TextButton
+import io.github.suqi8.coui.kmp.icon.COUIIcons
+import io.github.suqi8.coui.kmp.icon.extended.Add
+import io.github.suqi8.coui.kmp.icon.extended.Sort
+import io.github.suqi8.coui.kmp.theme.COUITheme
 
 internal data class RuleView(
     val list: List<String> = emptyList(),
@@ -155,6 +157,25 @@ private fun ruleSummary(rule: ParsedRule): String {
 
 private const val RULE_CHUNK = 40
 
+/** 策略、参数和位置行：连续的选择/开关行放进同一个 CardListGroup。 */
+private fun CardListGroupScope.rulePolicyItems(
+    type: String, policies: List<String>, policy: String, onPolicy: (String) -> Unit,
+    opts: Set<String>, onOpts: (Set<String>) -> Unit, pos: Int?, atEnd: Boolean, onAtEnd: (Boolean) -> Unit,
+) {
+    if (type.isNotEmpty()) item(key = "policy") {
+        DropdownRow("走哪个策略", policies, policies.indexOf(policy).coerceAtLeast(0),
+            "DIRECT 直连，REJECT 拦截，其余为策略组或节点") { onPolicy(policies[it]) }
+    }
+    if (type in IP_TYPES) {
+        for ((opt, help) in RULE_OPTS) item(key = "opt-$opt") {
+            SwitchRow(opt, opt in opts, help) { onOpts(if (it) opts + opt else opts - opt) }
+        }
+    }
+    if (pos == null) item(key = "where") {
+        DropdownRow("放在哪里", listOf("最前面（优先匹配）", "最后（MATCH 之前）"), if (atEnd) 1 else 0) { onAtEnd(it == 1) }
+    }
+}
+
 /** 规则子页的列表内容。修改只改 ProfileState.ruleRows，保存时一起写入。 */
 internal fun LazyListScope.rulesContent(query: String, onQuery: (String) -> Unit, onSort: () -> Unit, onEdit: (RuleTarget) -> Unit) {
     val state = ProfileState
@@ -165,11 +186,19 @@ internal fun LazyListScope.rulesContent(query: String, onQuery: (String) -> Unit
     }
     group(null, "rules-head") {
         Caption("从上往下逐条匹配，命中第一条就按它的策略走，所以越具体的规则应排得越靠前；最后一条 MATCH 兜底其余所有流量。")
-        Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) { InputField("搜索规则（类型、内容或策略）", query) { onQuery(it) } }
-        ArrowRow("新增规则", "按域名、IP、应用等条件指定走哪个策略", startIcon = MiuixIcons.Regular.Add,
-            enabled = state.busy.isEmpty()) { onEdit(RuleTarget(null)) }
-        if (state.ruleRows.size > 1) ArrowRow("调整顺序", "按住拖动，直接调整规则的先后", startIcon = MiuixIcons.Regular.Sort,
-            enabled = state.busy.isEmpty()) { onSort() }
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+            InputField("搜索规则（类型、内容或策略）", query, search = true) { onQuery(it) }
+        }
+        CardListGroup {
+            item(key = "add-rule") {
+                ArrowRow("新增规则", "按域名、IP、应用等条件指定走哪个策略", startIcon = COUIIcons.Add,
+                    enabled = state.busy.isEmpty()) { onEdit(RuleTarget(null)) }
+            }
+            if (state.ruleRows.size > 1) item(key = "sort-rules") {
+                ArrowRow("调整顺序", "按住拖动，直接调整规则的先后", startIcon = COUIIcons.Sort,
+                    enabled = state.busy.isEmpty()) { onSort() }
+            }
+        }
     }
     val rows = state.ruleRows.withIndex().filter { (_, row) -> query.isBlank() || row.v.contains(query.trim(), ignoreCase = true) }
     item(key = "rules-count") {
@@ -178,15 +207,19 @@ internal fun LazyListScope.rulesContent(query: String, onQuery: (String) -> Unit
     // 规则可能有上千条：按块放进懒加载列表
     rows.chunked(RULE_CHUNK).forEachIndexed { chunk, part ->
         group(null, "rules-$chunk") {
-            for ((pos, row) in part) {
-                val rule = parseRule(row.v)
-                val mark = when {
-                    row.k == null -> "（新）"
-                    row.v != state.rules.list.getOrNull(row.k) -> "（已改）"
-                    else -> ""
+            CardListGroup {
+                for ((pos, row) in part) {
+                    val rule = parseRule(row.v)
+                    val mark = when {
+                        row.k == null -> "（新）"
+                        row.v != state.rules.list.getOrNull(row.k) -> "（已改）"
+                        else -> ""
+                    }
+                    item(key = pos) {
+                        BasicComponent(title = "${pos + 1}. ${ruleTitle(rule)}$mark", summary = ruleSummary(rule),
+                            onClick = if (state.busy.isEmpty()) ({ onEdit(RuleTarget(pos)) }) else null)
+                    }
                 }
-                BasicComponent(title = "${pos + 1}. ${ruleTitle(rule)}$mark", summary = ruleSummary(rule),
-                    onClick = if (state.busy.isEmpty()) ({ onEdit(RuleTarget(pos)) }) else null)
             }
         }
     }
@@ -254,14 +287,16 @@ internal fun RuleOrderSheet(show: Boolean, onDismiss: () -> Unit) {
                     Modifier.fillMaxWidth()
                         .zIndex(if (active) 1f else 0f)
                         .graphicsLayer { translationY = if (active) offset else 0f }
-                        .background(if (active) MiuixTheme.colorScheme.secondaryContainer else Color.Transparent, RoundedCornerShape(12.dp))
+                        .background(if (active) COUITheme.colorScheme.containerThemeHalftone else Color.Transparent, RoundedCornerShape(12.dp))
                         .padding(start = 12.dp, top = 8.dp, bottom = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(Modifier.weight(1f)) {
-                        Text("${pos + 1}. ${ruleTitle(rule)}", maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(ruleSummary(rule), fontSize = 13.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        Text("${pos + 1}. ${ruleTitle(rule)}", style = COUITheme.textStyles.bodyXL,
+                            color = if (active) COUITheme.colorScheme.primaryText else COUITheme.colorScheme.labelPrimary,
                             maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(ruleSummary(rule), style = COUITheme.textStyles.bodyS,
+                            color = COUITheme.colorScheme.labelSecondaryVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     Box(
                         Modifier.size(48.dp).pointerInput(item.index) {
@@ -282,7 +317,7 @@ internal fun RuleOrderSheet(show: Boolean, onDismiss: () -> Unit) {
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             repeat(3) {
                                 Box(Modifier.size(width = 18.dp, height = 2.dp)
-                                    .background(MiuixTheme.colorScheme.onSurfaceVariantSummary, RoundedCornerShape(1.dp)))
+                                    .background(COUITheme.colorScheme.labelSecondaryVariant, RoundedCornerShape(1.dp)))
                             }
                         }
                     }
@@ -290,11 +325,11 @@ internal fun RuleOrderSheet(show: Boolean, onDismiss: () -> Unit) {
             }
         }
         Row(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            TextButton("取消", onClick = onDismiss, modifier = Modifier.weight(1f))
-            TextButton("完成", enabled = changed, modifier = Modifier.weight(1f), colors = ButtonDefaults.textButtonColorsPrimary(), onClick = {
+            ActionButton("取消", onClick = onDismiss)
+            ActionButton("完成", primary = true, enabled = changed) {
                 state.ruleRows = order.map { it.value }
                 onDismiss()
-            })
+            }
         }
     }
 }
@@ -334,40 +369,52 @@ internal fun RuleSheet(target: RuleTarget?, onTarget: (RuleTarget?) -> Unit) {
                 SheetCard {
                     val labels = RULE_TYPES.map { "${it.first} · ${it.second}" } + "组合规则 / 其他（直接编辑文本）"
                     val index = RULE_TYPES.indexOfFirst { it.first == type }.let { if (it < 0) labels.lastIndex else it }
-                    DropdownRow("匹配条件", labels, index, if (RULE_TYPES.getOrNull(index) == null) "AND / OR / NOT 等组合规则直接写完整的规则文本" else null) {
-                        val picked = RULE_TYPES.getOrNull(it)?.first.orEmpty()
-                        if (picked.isEmpty()) raw = text()
-                        else if (type.isEmpty()) {
-                            // 从文本切回表单：尽量沿用文本里的策略
-                            parseRule(raw).policy.takeIf { it.isNotEmpty() }?.let { p -> policy = p }
-                        }
-                        if (picked == "RULE-SET" && value !in sets) value = sets.firstOrNull().orEmpty()
-                        type = picked
-                        error = ""
-                    }
-                    when {
-                        type.isEmpty() -> Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
-                            InputField("规则文本，例如 AND,((DOMAIN-SUFFIX,a.com),(NETWORK,udp)),REJECT", raw, singleLine = false, minLines = 3) { raw = it; error = "" }
-                        }
-                        type == "RULE-SET" -> if (sets.isEmpty()) Caption("还没有规则集，请先在「内核配置 › 规则集」里添加。", Tone.warning)
-                            else DropdownRow("规则集", sets, sets.indexOf(value).coerceAtLeast(0)) { value = sets[it] }
-                        type != "MATCH" -> Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
-                            val example = RULE_TYPES.first { it.first == type }.third
-                            InputField(if (example.isNotEmpty()) "内容，例如 $example" else "内容", value) { value = it; error = "" }
+                    val matchRow: @Composable () -> Unit = {
+                        DropdownRow("匹配条件", labels, index, if (RULE_TYPES.getOrNull(index) == null) "AND / OR / NOT 等组合规则直接写完整的规则文本" else null) {
+                            val picked = RULE_TYPES.getOrNull(it)?.first.orEmpty()
+                            if (picked.isEmpty()) raw = text()
+                            else if (type.isEmpty()) {
+                                // 从文本切回表单：尽量沿用文本里的策略
+                                parseRule(raw).policy.takeIf { it.isNotEmpty() }?.let { p -> policy = p }
+                            }
+                            if (picked == "RULE-SET" && value !in sets) value = sets.firstOrNull().orEmpty()
+                            type = picked
+                            error = ""
                         }
                     }
-                    if (type.isNotEmpty()) DropdownRow("走哪个策略", policies, policies.indexOf(policy).coerceAtLeast(0),
-                        "DIRECT 直连，REJECT 拦截，其余为策略组或节点") { policy = policies[it] }
-                    if (type in IP_TYPES) for ((opt, help) in RULE_OPTS) {
-                        SwitchRow(opt, opt in opts, help) { opts = if (it) opts + opt else opts - opt }
+                    if (type == "RULE-SET" && sets.isNotEmpty()) {
+                        CardListGroup {
+                            item(key = "match") { matchRow() }
+                            item(key = "rule-set") {
+                                DropdownRow("规则集", sets, sets.indexOf(value).coerceAtLeast(0)) { value = sets[it] }
+                            }
+                            rulePolicyItems(type, policies, policy, { policy = it }, opts, { opts = it }, pos, atEnd, { atEnd = it })
+                        }
+                    } else {
+                        CardListGroup { item(key = "match") { matchRow() } }
+                        when {
+                            type.isEmpty() -> Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
+                                InputField("规则文本，例如 AND,((DOMAIN-SUFFIX,a.com),(NETWORK,udp)),REJECT", raw, singleLine = false, minLines = 3) { raw = it; error = "" }
+                            }
+                            type == "RULE-SET" -> Caption("还没有规则集，请先在「内核配置 › 规则集」里添加。", Tone.warning)
+                            type != "MATCH" -> Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
+                                val example = RULE_TYPES.first { it.first == type }.third
+                                InputField(if (example.isNotEmpty()) "内容，例如 $example" else "内容", value) { value = it; error = "" }
+                            }
+                        }
+                        if (type.isNotEmpty() || pos == null) CardListGroup {
+                            rulePolicyItems(type, policies, policy, { policy = it }, opts, { opts = it }, pos, atEnd, { atEnd = it })
+                        }
                     }
-                    if (pos == null) DropdownRow("放在哪里", listOf("最前面（优先匹配）", "最后（MATCH 之前）"), if (atEnd) 1 else 0) { atEnd = it == 1 }
                 }
                 Caption("预览：${text()}")
                 if (pos != null) Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TextButton("移到最前", onClick = { move(0) }, enabled = pos > 0, modifier = Modifier.weight(1f))
-                    TextButton("上移", onClick = { move(pos - 1) }, enabled = pos > 0, modifier = Modifier.weight(1f))
-                    TextButton("下移", onClick = { move(pos + 1) }, enabled = pos < state.ruleRows.lastIndex, modifier = Modifier.weight(1f))
+                    TextButton("移到最前", onClick = { move(0) }, enabled = pos > 0, modifier = Modifier.weight(1f),
+                        minWidth = 0.dp, insideMargin = PaddingValues(horizontal = 4.dp, vertical = 12.dp))
+                    TextButton("上移", onClick = { move(pos - 1) }, enabled = pos > 0, modifier = Modifier.weight(1f),
+                        minWidth = 0.dp, insideMargin = PaddingValues(horizontal = 4.dp, vertical = 12.dp))
+                    TextButton("下移", onClick = { move(pos + 1) }, enabled = pos < state.ruleRows.lastIndex, modifier = Modifier.weight(1f),
+                        minWidth = 0.dp, insideMargin = PaddingValues(horizontal = 4.dp, vertical = 12.dp))
                 }
             }
             if (error.isNotEmpty()) Caption(error, Tone.danger)
@@ -375,8 +422,12 @@ internal fun RuleSheet(target: RuleTarget?, onTarget: (RuleTarget?) -> Unit) {
                 if (pos != null) TextButton("删除", onClick = {
                     state.ruleRows = state.ruleRows.toMutableList().also { it.removeAt(pos) }
                     onTarget(null)
-                }, modifier = Modifier.weight(1f), colors = ButtonDefaults.textButtonColors(textColor = MiuixTheme.colorScheme.error))
-                TextButton("完成", modifier = Modifier.weight(1f), colors = ButtonDefaults.textButtonColorsPrimary(), onClick = {
+                }, modifier = Modifier.weight(1f), minWidth = 0.dp,
+                    insideMargin = PaddingValues(horizontal = 8.dp, vertical = 12.dp),
+                    colors = ButtonDefaults.textButtonColors(textColor = COUITheme.colorScheme.error))
+                TextButton("完成", modifier = Modifier.weight(1f), minWidth = 0.dp,
+                    insideMargin = PaddingValues(horizontal = 8.dp, vertical = 12.dp),
+                    colors = ButtonDefaults.textButtonColorsPrimary(), onClick = {
                     val built = text()
                     val parsed = parseRule(built)
                     val problem = when {

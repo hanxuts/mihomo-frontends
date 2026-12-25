@@ -44,6 +44,10 @@ function previewBackend(options) {
       response = { ok: true, completed: true };
     } else if (operation === 'coreInfo') {
       response = { ok: true, installed: state.installed, version: state.installed ? 'mihomo smoke' : '', can_rollback: false };
+    } else if (operation === 'hostProbe') {
+      response = { ok: true, abi: 'aarch64', kernel: '6.1.75-android14-11', sdk: 35, android: '15', model: 'Xiaomi 15', cpus: 8,
+        mem_mb: 11742, btf: true, cgroup2: true, bpffs: true, kernel_ok: true, ipv6: false, upstream: 'wlan0', ssid: '家庭 Wi-Fi',
+        core: state.installed, root: 'kernelsu', mirror: 'https://ghfast.top/', has_config: state.has_config };
     } else if (operation === 'coreGetSet') {
       response = { ok: true, repo: 'liuran001/mihomo', tag: '', mirror: '' };
     } else if (operation === 'coreUpdate') {
@@ -158,6 +162,58 @@ function button(page, name) {
   return page.getByRole('button', { name, exact: true });
 }
 
+function escapeRegExp(text) {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function duplicateNamePattern(name) {
+  const escaped = escapeRegExp(name);
+  return new RegExp(`^${escaped}(?:\\s+${escaped})*$`);
+}
+
+async function pickNavBox(page, locator) {
+  const viewport = page.viewportSize();
+  const count = await locator.count().catch(() => 0);
+  for (let index = 0; index < count; index++) {
+    const item = locator.nth(index);
+    if (!(await item.isVisible().catch(() => false))) continue;
+    const box = await item.boundingBox().catch(() => null);
+    if (!box || box.width <= 0 || box.height <= 0) continue;
+    const centerX = box.x + box.width / 2;
+    const centerY = box.y + box.height / 2;
+    if (centerX < 0 || centerX > viewport.width) continue;
+    if (centerY < viewport.height - 150 && centerX > 115) continue;
+    return { locator: item, box };
+  }
+  return null;
+}
+
+async function findNavigation(page, name) {
+  const pattern = duplicateNamePattern(name);
+  const selected = await pickNavBox(page, page.getByRole('tab', { name: pattern }));
+  if (selected) return selected;
+  const clickable = await pickNavBox(page, page.getByRole('button', { name: pattern }));
+  if (clickable) return clickable;
+  const label = await pickNavBox(page, page.getByText(pattern));
+  if (!label) return null;
+  const ancestor = label.locator.locator('xpath=ancestor-or-self::*[@role="tab" or @role="button" or @tabindex][1]');
+  if (await ancestor.count().catch(() => 0)) {
+    const clickableAncestor = await pickNavBox(page, ancestor);
+    if (clickableAncestor) return clickableAncestor;
+  }
+  return label;
+}
+
+async function waitForNavigation(page, name, timeout = 20000) {
+  const deadline = Date.now() + timeout;
+  while (Date.now() < deadline) {
+    const found = await findNavigation(page, name);
+    if (found) return found;
+    await page.waitForTimeout(100);
+  }
+  throw new Error(`Navigation item not found: ${name}`);
+}
+
 async function tap(page, name) {
   const target = button(page, name);
   await reveal(page, target);
@@ -212,7 +268,7 @@ async function assertNoWrites(page, allowed = []) {
 }
 
 async function overview(page) {
-  await button(page, '设置').waitFor({ state: 'visible' });
+  await waitForNavigation(page, '设置');
   assert.equal(await button(page, '稍后设置').count(), 0, 'QuickSetup must not remain open');
   await page.waitForFunction(() => window.__onboardingMock.calls.some(call => call.operation === 'status'));
 }
@@ -220,7 +276,7 @@ async function overview(page) {
 async function wizard(page) {
   await button(page, '稍后设置').waitFor({ state: 'visible' });
   await button(page, '下一步').waitFor({ state: 'visible' });
-  assert.equal(await button(page, '设置').count(), 0, 'fresh installations must enter QuickSetup, not overview');
+  assert.equal(await findNavigation(page, '设置'), null, 'fresh installations must enter QuickSetup, not overview');
 }
 
 async function captureStep(page, filename) {
@@ -280,18 +336,18 @@ const scenarios = [
   ...[false, true].map(has_config => ({
     name: `state-retry-config-${has_config}`, options: { has_config, failures: { onboardingState: 1 } },
     run: async page => {
-      await button(page, '重试检查').waitFor({ state: 'visible' });
+      await button(page, '重试').waitFor({ state: 'visible' });
       await button(page, '直接进入').waitFor({ state: 'visible' });
       assert.equal(await button(page, '稍后设置').count(), 0);
       await assertNoWrites(page);
-      await tap(page, '重试检查');
+      await tap(page, '重试');
       if (has_config) await overview(page); else await wizard(page);
       assert.ok((await calls(page)).filter(call => call.operation === 'onboardingState').length >= 2);
       await assertNoWrites(page);
     },
   })),
   { name: 'state-error-direct-entry', options: { failures: { onboardingState: 10 } }, run: async page => {
-    await button(page, '重试检查').waitFor({ state: 'visible' });
+    await button(page, '重试').waitFor({ state: 'visible' });
     await tap(page, '直接进入');
     await overview(page);
     await assertNoWrites(page);
@@ -299,7 +355,7 @@ const scenarios = [
   } },
   ...[{ ok: true }, { ok: true, has_config: 'false', completed: false }, { ok: true, has_config: false, completed: null }].map((stateOverride, index) => ({
     name: `malformed-state-${index}`, options: { stateOverride }, run: async page => {
-      await button(page, '重试检查').waitFor({ state: 'visible' });
+      await button(page, '重试').waitFor({ state: 'visible' });
       await button(page, '直接进入').waitFor({ state: 'visible' });
       assert.equal(await button(page, '稍后设置').count(), 0, 'invalid state must not be treated as a fresh install');
       await assertNoWrites(page);
@@ -379,6 +435,9 @@ async function main() {
         await installRoutes(context, scenario.options || {}, external);
         page = await context.newPage();
         page.on('pageerror', error => errors.push(error.message));
+        page.on('console', message => {
+          if (/(?:duplicate|already used|same key|key.*used)/i.test(message.text())) errors.push(message.text());
+        });
         await page.goto(previewURL.href, { waitUntil: 'domcontentloaded' });
         await page.locator('#loading').waitFor({ state: 'detached', timeout: 60000 });
         try {

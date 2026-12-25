@@ -13,9 +13,10 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Backup
-import top.yukonga.miuix.kmp.icon.extended.Update
+import io.github.suqi8.coui.kmp.basic.CardListGroup
+import io.github.suqi8.coui.kmp.icon.COUIIcons
+import io.github.suqi8.coui.kmp.icon.extended.Backup
+import io.github.suqi8.coui.kmp.icon.extended.Update
 
 /** 更新页的在线数据更新：面板、GEO 数据、订阅、规则集。离开页面也继续跑完，回来能看到结果。 */
 private object DataUpdates {
@@ -83,21 +84,39 @@ fun UpdatesPage(onBack: () -> Unit, onNavigate: (String) -> Unit) {
         banner(if (data.running.isNotEmpty()) "正在更新…" else "", BannerKind.Progress, "busy")
         banner(data.result, if (data.failed) BannerKind.Error else BannerKind.Success, "result")
         group("程序") {
-            ArrowRow("模块", "检查并升级本模块，升级后立即生效", startIcon = MiuixIcons.Regular.Update) { onNavigate("module") }
-            ArrowRow("mihomo 内核", "下载、更新或回滚内核", startIcon = MiuixIcons.Regular.Update) { onNavigate("core") }
-            ArrowRow("Sub-Store", "后端与网页前端的安装和更新", startIcon = MiuixIcons.Regular.Backup) { onNavigate("substore") }
+            CardListGroup {
+                item(key = "module") {
+                    ArrowRow("模块", "检查并升级本模块，升级后立即生效", startIcon = COUIIcons.Update) { onNavigate("module") }
+                }
+                item(key = "core") {
+                    ArrowRow("mihomo 内核", "下载、更新或回滚内核", startIcon = COUIIcons.Update) { onNavigate("core") }
+                }
+                item(key = "substore") {
+                    ArrowRow("Sub-Store", "后端与网页前端的安装和更新", startIcon = COUIIcons.Backup) { onNavigate("substore") }
+                }
+            }
         }
         group("面板与数据") {
             if (!serviceOn) Caption("以下更新由运行中的内核下载，请先启动服务。", Tone.warning)
             val enabled = idle && serviceOn
-            ArrowRow("面板", "按配置里的面板下载地址重新下载（默认 zashboard）", value = busyText("dashboard", "更新"),
-                enabled = enabled) { data.run(listOf("dashboard")) }
-            ArrowRow("GEO 数据", "GeoIP、GeoSite、MMDB，下载地址在内核配置里", value = busyText("geo", "更新"),
-                enabled = enabled) { data.run(listOf("geo")) }
-            ArrowRow("订阅", "所有在线订阅（HTTP 类型的代理集合）", value = busyText("proxies", "更新"),
-                enabled = enabled) { data.run(listOf("proxies")) }
-            ArrowRow("规则集", "所有在线规则集（HTTP 类型的规则集合）", value = busyText("rules", "更新"),
-                enabled = enabled) { data.run(listOf("rules")) }
+            CardListGroup {
+                item(key = "dashboard") {
+                    ArrowRow("面板", "按配置里的面板下载地址重新下载（默认 zashboard）", value = busyText("dashboard", "更新"),
+                        enabled = enabled) { data.run(listOf("dashboard")) }
+                }
+                item(key = "geo") {
+                    ArrowRow("GEO 数据", "GeoIP、GeoSite、MMDB，下载地址在内核配置里", value = busyText("geo", "更新"),
+                        enabled = enabled) { data.run(listOf("geo")) }
+                }
+                item(key = "proxies") {
+                    ArrowRow("订阅", "所有在线订阅（HTTP 类型的代理集合）", value = busyText("proxies", "更新"),
+                        enabled = enabled) { data.run(listOf("proxies")) }
+                }
+                item(key = "rules") {
+                    ArrowRow("规则集", "所有在线规则集（HTTP 类型的规则集合）", value = busyText("rules", "更新"),
+                        enabled = enabled) { data.run(listOf("rules")) }
+                }
+            }
             ButtonRow {
                 ActionButton(if (data.running == "all") "更新中…" else "全部更新", primary = true, enabled = enabled) {
                     data.run(listOf("geo", "proxies", "rules", "dashboard"))

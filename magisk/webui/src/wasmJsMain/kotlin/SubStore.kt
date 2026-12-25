@@ -3,7 +3,6 @@ package mihomo
 // Sub-Store：订阅管理工具。两种用法：填写已有 Sub-Store 的后端地址，或在本机运行（按需下载 node 与 Sub-Store，约 30 MB）。
 // 页面可列出 Sub-Store 里的订阅 / 组合订阅，一键加入内核配置的订阅（proxy-providers）。
 
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -23,8 +22,9 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Refresh
+import io.github.suqi8.coui.kmp.basic.CardListGroup
+import io.github.suqi8.coui.kmp.icon.COUIIcons
+import io.github.suqi8.coui.kmp.icon.extended.Refresh
 
 internal data class SubStoreItem(val kind: String, val name: String, val title: String, val url: String)
 
@@ -133,39 +133,53 @@ fun SubStorePage(onBack: () -> Unit) {
     LaunchedEffect(Unit) { state.load() }
     val idle = state.busy.isEmpty()
     Page(title = "Sub-Store", navigationIcon = { BackIcon(onBack) }, actions = {
-        BarAction(MiuixIcons.Regular.Refresh, "刷新", enabled = idle) { state.load() }
+        BarAction(COUIIcons.Refresh, "刷新", enabled = idle) { state.load() }
     }) {
         banner(state.busy, BannerKind.Progress, "busy")
         banner(state.error, BannerKind.Error, "error")
         banner(state.notice, BannerKind.Success, "notice")
         if (state.status == null) return@Page
         group("使用方式") {
-            DropdownRow("Sub-Store", listOf("不使用", "在本机运行", "使用已有服务"), when (state.mode) { "local" -> 1; "remote" -> 2; else -> 0 },
-                "合并、筛选、重命名多个机场订阅，再作为一个订阅给内核使用", enabled = idle) { index ->
-                when (index) {
-                    0 -> state.set(mode = "off", message = "已关闭 Sub-Store")
-                    1 -> if (state.ready) state.set(mode = "local") else state.set(mode = "local", message = "已切换到本机运行，请先下载")
-                    else -> if (state.url.isEmpty()) editUrl = true else state.set(mode = "remote")
+            CardListGroup {
+                item(key = "mode") {
+                    DropdownRow("Sub-Store", listOf("不使用", "在本机运行", "使用已有服务"), when (state.mode) { "local" -> 1; "remote" -> 2; else -> 0 },
+                        "合并、筛选、重命名多个机场订阅，再作为一个订阅给内核使用", enabled = idle) { index ->
+                        when (index) {
+                            0 -> state.set(mode = "off", message = "已关闭 Sub-Store")
+                            1 -> if (state.ready) state.set(mode = "local") else state.set(mode = "local", message = "已切换到本机运行，请先下载")
+                            else -> if (state.url.isEmpty()) editUrl = true else state.set(mode = "remote")
+                        }
+                    }
                 }
             }
         }
         when (state.mode) {
             "local" -> group("本机运行") {
-                InfoRow("状态", when {
-                    !state.ready -> "未下载"
-                    state.running -> "运行中"
-                    else -> "未运行"
-                }, valueColor = if (state.running) Tone.success else if (state.ready) Tone.warning else Tone.muted,
-                    summary = if (!state.ready) "需要下载 node 与 Sub-Store，约 30 MB；使用「内核版本」里设置的下载镜像" else null)
-                if (state.ready) {
-                    InfoRow("版本", listOfNotNull(
-                        state.version("backend").ifEmpty { null }?.let { "Sub-Store $it" },
-                        state.version("frontend").ifEmpty { null }?.let { "前端 $it" },
-                        state.version("node").ifEmpty { null }?.let { "node $it" },
-                    ).joinToString(" · ").ifEmpty { "—" })
-                    ArrowRow("端口", "改动后服务会重启", value = state.port.toString(), enabled = idle) { editPort = true }
-                    SwitchRow("允许局域网访问", state.lan, "同一网络里的设备可以打开 Sub-Store；接口仍需带随机路径才能访问", enabled = idle) {
-                        state.set(lan = it)
+                CardListGroup {
+                    item(key = "status") {
+                        InfoRow("状态", when {
+                            !state.ready -> "未下载"
+                            state.running -> "运行中"
+                            else -> "未运行"
+                        }, valueColor = if (state.running) Tone.success else if (state.ready) Tone.warning else Tone.muted,
+                            summary = if (!state.ready) "需要下载 node 与 Sub-Store，约 30 MB；使用「内核版本」里设置的下载镜像" else null)
+                    }
+                    if (state.ready) {
+                        item(key = "version") {
+                            InfoRow("版本", listOfNotNull(
+                                state.version("backend").ifEmpty { null }?.let { "Sub-Store $it" },
+                                state.version("frontend").ifEmpty { null }?.let { "前端 $it" },
+                                state.version("node").ifEmpty { null }?.let { "node $it" },
+                            ).joinToString(" · ").ifEmpty { "—" })
+                        }
+                        item(key = "port") {
+                            ArrowRow("端口", "改动后服务会重启", value = state.port.toString(), enabled = idle) { editPort = true }
+                        }
+                        item(key = "lan") {
+                            SwitchRow("允许局域网访问", state.lan, "同一网络里的设备可以打开 Sub-Store；接口仍需带随机路径才能访问", enabled = idle) {
+                                state.set(lan = it)
+                            }
+                        }
                     }
                 }
                 ButtonRow(Modifier.padding(top = 4.dp)) {
@@ -179,31 +193,49 @@ fun SubStorePage(onBack: () -> Unit) {
                 }
             }
             "remote" -> group("已有服务") {
-                ArrowRow("后端地址", "Sub-Store 设置里「后端地址」显示的链接", value = state.url.ifEmpty { "未填写" }, enabled = idle) { editUrl = true }
+                CardListGroup {
+                    item(key = "url") {
+                        ArrowRow("后端地址", "Sub-Store 设置里「后端地址」显示的链接", value = state.url.ifEmpty { "未填写" }, enabled = idle) { editUrl = true }
+                    }
+                }
             }
         }
         if (state.mode != "off") group("订阅", "subs") {
             val open = state.status?.string("open").orEmpty()
-            ArrowRow("打开 Sub-Store", when {
-                open.isNotEmpty() -> "在浏览器里管理订阅"
-                state.mode == "local" && !state.running -> "Sub-Store 没有运行"
-                else -> "当前经网页管理访问：请开启「允许局域网访问」"
-            }, enabled = open.isNotEmpty()) {
-                state.notice = ""
-                Dashboard.openUrl(open) { state.error = it }
-            }
-            ArrowRow("加入内核订阅", "把 Sub-Store 里的订阅或组合订阅加入内核配置", enabled = idle && (state.mode == "remote" || state.running)) { state.list() }
             val items = state.items
-            if (items != null && items.isEmpty()) Caption("Sub-Store 里还没有订阅。先打开 Sub-Store 添加机场订阅。")
-            for (item in items.orEmpty()) {
-                val added = item.url in state.providerUrls
-                ArrowRow(item.title, if (item.kind == "collection") "组合订阅" else "单条订阅", value = if (added) "已加入" else "加入",
-                    enabled = idle && !added) { state.addProvider(item) }
+            CardListGroup {
+                item(key = "open") {
+                    ArrowRow("打开 Sub-Store", when {
+                        open.isNotEmpty() -> "在浏览器里管理订阅"
+                        state.mode == "local" && !state.running -> "Sub-Store 没有运行"
+                        else -> "当前经网页管理访问：请开启「允许局域网访问」"
+                    }, enabled = open.isNotEmpty()) {
+                        state.notice = ""
+                        Dashboard.openUrl(open) { state.error = it }
+                    }
+                }
+                item(key = "list") {
+                    ArrowRow("加入内核订阅", "把 Sub-Store 里的订阅或组合订阅加入内核配置", enabled = idle && (state.mode == "remote" || state.running)) { state.list() }
+                }
+                for ((index, sub) in items.orEmpty().withIndex()) {
+                    val added = sub.url in state.providerUrls
+                    item(key = "sub:$index:${sub.kind}:${sub.name}") {
+                        ArrowRow(sub.title, if (sub.kind == "collection") "组合订阅" else "单条订阅", value = if (added) "已加入" else "加入",
+                            enabled = idle && !added) { state.addProvider(sub) }
+                    }
+                }
             }
+            if (items != null && items.isEmpty()) Caption("Sub-Store 里还没有订阅。先打开 Sub-Store 添加机场订阅。")
         }
         if (state.mode == "local" && state.ready) group("维护", "maintain") {
-            ArrowRow("更换接口路径", "旧的订阅链接与浏览器里保存的后端地址会失效", enabled = idle) { confirmReset = true }
-            ArrowRow("删除程序", "删除下载的 node 与 Sub-Store，保留订阅数据", enabled = idle) { confirmRemove = true }
+            CardListGroup {
+                item(key = "reset") {
+                    ArrowRow("更换接口路径", "旧的订阅链接与浏览器里保存的后端地址会失效", enabled = idle) { confirmReset = true }
+                }
+                item(key = "remove") {
+                    ArrowRow("删除程序", "删除下载的 node 与 Sub-Store，保留订阅数据", enabled = idle) { confirmRemove = true }
+                }
+            }
         }
         item(key = "note") {
             Caption("Sub-Store 的数据保存在 /data/adb/mihomo/substore/data。本机运行时接口地址带随机路径，只有知道它的人才能访问。")

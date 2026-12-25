@@ -57,7 +57,7 @@ jobs:
           sh magisk/tests/tailscale.sh
           sh magisk/tests/host-webui.sh
           sh magisk/tests/live-update.sh
-      - name: 构建 Compose Miuix Wasm WebUI
+      - name: 构建 Compose COUI Wasm WebUI
         working-directory: magisk/webui
         run: sh ./gradlew --no-daemon wasmJsBrowserDistribution
       - name: 打包 Magisk/KernelSU 模块

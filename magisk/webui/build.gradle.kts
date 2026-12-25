@@ -28,9 +28,10 @@ kotlin {
             implementation(compose.foundation)
             implementation(compose.ui)
             implementation(compose.components.resources)
-            implementation("top.yukonga.miuix.kmp:miuix-ui:0.9.4")
-            implementation("top.yukonga.miuix.kmp:miuix-icons:0.9.4")
-            implementation("top.yukonga.miuix.kmp:miuix-preference:0.9.4")
+            val couiVersion = "2.3.0"
+            implementation("io.github.suqi8.coui.kmp:coui-ui:$couiVersion")
+            implementation("io.github.suqi8.coui.kmp:coui-icons:$couiVersion")
+            implementation("io.github.suqi8.coui.kmp:coui-preference:$couiVersion")
             implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
             implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.11.0")
         }

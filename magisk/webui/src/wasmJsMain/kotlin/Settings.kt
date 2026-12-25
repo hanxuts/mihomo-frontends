@@ -1,17 +1,13 @@
 package mihomo
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -21,10 +17,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -33,29 +27,28 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
-import top.yukonga.miuix.kmp.basic.BasicComponent
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.CardDefaults
-import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.IconButton
-import top.yukonga.miuix.kmp.basic.TabRowWithContour
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Close
-import top.yukonga.miuix.kmp.icon.extended.Refresh
-import top.yukonga.miuix.kmp.icon.extended.Search
-import top.yukonga.miuix.kmp.icon.extended.Tune
-import top.yukonga.miuix.kmp.icon.extended.Update
-import top.yukonga.miuix.kmp.icon.extended.Link
-import top.yukonga.miuix.kmp.icon.extended.Layers
-import top.yukonga.miuix.kmp.icon.extended.Info
-import top.yukonga.miuix.kmp.icon.extended.File
-import top.yukonga.miuix.kmp.icon.extended.Notes
-import top.yukonga.miuix.kmp.icon.extended.Backup
-import top.yukonga.miuix.kmp.preference.CheckboxPreference
-import top.yukonga.miuix.kmp.theme.MiuixTheme
+import io.github.suqi8.coui.kmp.basic.BasicComponent
+import io.github.suqi8.coui.kmp.basic.Card
+import io.github.suqi8.coui.kmp.basic.CardDefaults
+import io.github.suqi8.coui.kmp.basic.CardListGroup
+import io.github.suqi8.coui.kmp.basic.Icon
+import io.github.suqi8.coui.kmp.basic.IconButton
+import io.github.suqi8.coui.kmp.basic.TabRowWithContour
+import io.github.suqi8.coui.kmp.basic.Text
+import io.github.suqi8.coui.kmp.icon.COUIIcons
+import io.github.suqi8.coui.kmp.icon.extended.Backup
+import io.github.suqi8.coui.kmp.icon.extended.Close
+import io.github.suqi8.coui.kmp.icon.extended.File
+import io.github.suqi8.coui.kmp.icon.extended.Info
+import io.github.suqi8.coui.kmp.icon.extended.Layers
+import io.github.suqi8.coui.kmp.icon.extended.Link
+import io.github.suqi8.coui.kmp.icon.extended.Notes
+import io.github.suqi8.coui.kmp.icon.extended.Refresh
+import io.github.suqi8.coui.kmp.icon.extended.Search
+import io.github.suqi8.coui.kmp.icon.extended.Tune
+import io.github.suqi8.coui.kmp.icon.extended.Update
+import io.github.suqi8.coui.kmp.preference.CheckboxPreference
+import io.github.suqi8.coui.kmp.theme.COUITheme
 
 internal val settingsDefaultInterfaces = listOf("ap0", "wlan1", "rndis0", "usb0", "bt-pan")
 private val settingsInterfacePattern = Regex("[A-Za-z0-9_][A-Za-z0-9_.-]{0,14}")
@@ -573,78 +566,122 @@ fun SettingsPage(onNavigate: (String) -> Unit) {
     val draft = state.draft
     var editSsid by remember { mutableStateOf(false) }
     var dashboardError by remember { mutableStateOf("") }
-    Box(Modifier.fillMaxSize()) {
-        Page(title = "设置", bottomPadding = if (state.dirty) 88.dp else 0.dp, actions = {
-            BarAction(MiuixIcons.Regular.Refresh, "重新读取", enabled = !state.policyLoading && !state.saving) { state.loadPolicy() }
-        }) {
-            banner(if (state.policyLoading || state.saving) (state.notice ?: "读取中…") else "", BannerKind.Progress, "progress")
-            banner(state.policyError.orEmpty(), BannerKind.Error, "error")
-            banner(dashboardError, BannerKind.Error, "dashboard")
-            if (!state.policyLoading && !state.saving) banner(state.notice.orEmpty(), BannerKind.Success, "notice")
-            if (draft == null) {
-                if (!state.policyLoading) item(key = "retry") {
-                    ButtonRow { ActionButton("重新读取", primary = true) { state.loadPolicy() } }
+    Page(
+        title = "设置",
+        actions = {
+            BarAction(COUIIcons.Refresh, "重新读取", enabled = !state.policyLoading && !state.saving) { state.loadPolicy() }
+        },
+        bottomBar = if (state.dirty) {
+            {
+                ActionButton("撤销", enabled = !state.saving) { state.discard() }
+                ActionButton(if (state.saving) "保存中…" else "保存", primary = true, enabled = state.editable) { state.save() }
+            }
+        } else null,
+    ) {
+        banner(if (state.policyLoading || state.saving) (state.notice ?: "读取中…") else "", BannerKind.Progress, "progress")
+        banner(state.policyError.orEmpty(), BannerKind.Error, "error")
+        banner(dashboardError, BannerKind.Error, "dashboard")
+        if (!state.policyLoading && !state.saving) banner(state.notice.orEmpty(), BannerKind.Success, "notice")
+        if (draft == null) {
+            if (!state.policyLoading) item(key = "retry") {
+                ButtonRow { ActionButton("重新读取", primary = true) { state.loadPolicy() } }
+            }
+            return@Page
+        }
+        group("启动") {
+            CardListGroup {
+                item {
+                    SwitchRow("开机自启", draft.autostart, "开机后按 Wi-Fi 条件自动运行", enabled = state.editable) { value ->
+                        state.edit { it.copy(autostart = value) }
+                    }
                 }
-                return@Page
             }
-            group("启动") {
-                SwitchRow("开机自启", draft.autostart, "开机后按 Wi-Fi 条件自动运行", enabled = state.editable) { value ->
-                    state.edit { it.copy(autostart = value) }
+        }
+        group("共享代理") {
+            CardListGroup {
+                item(key = "devices") {
+                    ArrowRow("热点与共享设备", "Wi-Fi 热点、USB、蓝牙共享的开关，共享设备走不走代理",
+                        value = if (state.saved?.tethering == true) "代理已开启" else "代理未开启") { onNavigate("devices") }
+                }
+                item(key = "network") {
+                    ArrowRow("共享高级设置", "共享方式、共享设备的 DNS 等") { onNavigate("network") }
                 }
             }
-            group("共享代理") {
-                ArrowRow("热点与共享设备", "Wi-Fi 热点、USB、蓝牙共享的开关，共享设备走不走代理",
-                    value = if (state.saved?.tethering == true) "代理已开启" else "代理未开启") { onNavigate("devices") }
-                ArrowRow("共享高级设置", "共享方式、共享设备的 DNS 等") { onNavigate("network") }
+        }
+        group("应用绕过") {
+            val count = draft.packages.settingsPackages().size
+            CardListGroup {
+                item {
+                    ArrowRow("不走代理的应用", if (count == 0) "全部应用走代理" else "银行、游戏等可在这里排除",
+                        value = if (count == 0) "无" else "$count 个", enabled = state.editable) { state.openPicker() }
+                }
             }
-            group("应用绕过") {
-                val count = draft.packages.settingsPackages().size
-                ArrowRow("不走代理的应用", if (count == 0) "全部应用走代理" else "银行、游戏等可在这里排除",
-                    value = if (count == 0) "无" else "$count 个", enabled = state.editable) { state.openPicker() }
-            }
-            group("Wi-Fi 条件") {
-                val modes = listOf("off", "only", "exclude")
-                DropdownRow("运行条件", listOf("不限制", "仅在所列 Wi-Fi", "排除所列 Wi-Fi"), modes.indexOf(draft.wifiMode).coerceAtLeast(0),
-                    summary = state.currentSsid.ifEmpty { null }?.let { "当前：$it" }, enabled = state.editable) { index ->
-                    state.edit { it.copy(wifiMode = modes[index]) }
+        }
+        group("Wi-Fi 条件") {
+            val modes = listOf("off", "only", "exclude")
+            CardListGroup {
+                item(key = "mode") {
+                    DropdownRow("运行条件", listOf("不限制", "仅在所列 Wi-Fi", "排除所列 Wi-Fi"), modes.indexOf(draft.wifiMode).coerceAtLeast(0),
+                        summary = state.currentSsid.ifEmpty { null }?.let { "当前：$it" }, enabled = state.editable) { index ->
+                        state.edit { it.copy(wifiMode = modes[index]) }
+                    }
                 }
                 if (draft.wifiMode != "off") {
                     val ssids = draft.ssids.settingsLines().split('\n').filter { it.isNotEmpty() }
-                    ArrowRow("Wi-Fi 列表", if (ssids.isEmpty()) "尚未添加" else ssids.joinToString("、"),
-                        value = "${ssids.size} 个", enabled = state.editable) { state.showSsids = true }
-                    if (state.allowed != null) InfoRow("当前状态", if (state.allowed == true) "允许运行" else "已暂停",
-                        valueColor = if (state.allowed == true) Tone.success else Tone.warning)
+                    item(key = "ssids") {
+                        ArrowRow("Wi-Fi 列表", if (ssids.isEmpty()) "尚未添加" else ssids.joinToString("、"),
+                            value = "${ssids.size} 个", enabled = state.editable) { state.showSsids = true }
+                    }
+                    if (state.allowed != null) item(key = "allowed") {
+                        InfoRow("当前状态", if (state.allowed == true) "允许运行" else "已暂停",
+                            valueColor = if (state.allowed == true) Tone.success else Tone.warning)
+                    }
                 }
-            }
-            group("代理与内核") {
-                ArrowRow("内核配置", "订阅、分流规则、DNS 与透明代理参数", startIcon = MiuixIcons.Regular.Tune) { onNavigate("profile") }
-                ArrowRow("更新", "模块、内核、面板、GEO 数据、订阅与规则集", startIcon = MiuixIcons.Regular.Update) { onNavigate("updates") }
-                ArrowRow("Sub-Store", "合并、筛选多个机场订阅后交给内核", startIcon = MiuixIcons.Regular.Backup) { onNavigate("substore") }
-            }
-            group("远程访问") {
-                ArrowRow("网页管理", "在其它设备的浏览器里管理本模块", startIcon = MiuixIcons.Regular.Link) { onNavigate("webui") }
-                ArrowRow("设备控制", "增强功能：短信、电量、热点、终端与屏幕", startIcon = MiuixIcons.Regular.Tune) { onNavigate("enhanced") }
-                ArrowRow("Tailscale", "在外网安全访问本机与家里的设备", startIcon = MiuixIcons.Regular.Layers) { onNavigate("tailscale") }
-                ArrowRow("zashboard 面板", if (Dashboard.opening) "正在打开…" else "功能更全的代理面板，在浏览器里打开",
-                    startIcon = MiuixIcons.Regular.Info) {
-                    Dashboard.open { message -> dashboardError = message }
-                }
-            }
-            group("维护") {
-                ArrowRow("配置文件与备份", "查看、导入与恢复配置", startIcon = MiuixIcons.Regular.File) { onNavigate("config") }
-                ArrowRow("日志", "排查连不上、规则不生效等问题", startIcon = MiuixIcons.Regular.Notes) { onNavigate("logs") }
-                ArrowRow("重新运行向导", "重新检测本机网络并生成配置", startIcon = MiuixIcons.Regular.Refresh) { onNavigate("setup") }
             }
         }
-        if (state.dirty) {
-            Row(
-                Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(MiuixTheme.colorScheme.surface)
-                    .padding(horizontal = 12.dp, vertical = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                TextButton("撤销", onClick = { state.discard() }, enabled = !state.saving, modifier = Modifier.weight(1f))
-                TextButton(if (state.saving) "保存中…" else "保存", onClick = { state.save() }, enabled = state.editable,
-                    modifier = Modifier.weight(1f), colors = ButtonDefaults.textButtonColorsPrimary())
+        group("代理与内核") {
+            CardListGroup {
+                item(key = "profile") {
+                    ArrowRow("内核配置", "订阅、分流规则、DNS 与透明代理参数", startIcon = COUIIcons.Tune) { onNavigate("profile") }
+                }
+                item(key = "updates") {
+                    ArrowRow("更新", "模块、内核、面板、GEO 数据、订阅与规则集", startIcon = COUIIcons.Update) { onNavigate("updates") }
+                }
+                item(key = "substore") {
+                    ArrowRow("Sub-Store", "合并、筛选多个机场订阅后交给内核", startIcon = COUIIcons.Backup) { onNavigate("substore") }
+                }
+            }
+        }
+        group("远程访问") {
+            CardListGroup {
+                item(key = "webui") {
+                    ArrowRow("网页管理", "在其它设备的浏览器里管理本模块", startIcon = COUIIcons.Link) { onNavigate("webui") }
+                }
+                item(key = "enhanced") {
+                    ArrowRow("设备控制", "增强功能：短信、电量、热点、终端与屏幕", startIcon = COUIIcons.Tune) { onNavigate("enhanced") }
+                }
+                item(key = "tailscale") {
+                    ArrowRow("Tailscale", "在外网安全访问本机与家里的设备", startIcon = COUIIcons.Layers) { onNavigate("tailscale") }
+                }
+                item(key = "dashboard") {
+                    ArrowRow("zashboard 面板", if (Dashboard.opening) "正在打开…" else "功能更全的代理面板，在浏览器里打开",
+                        startIcon = COUIIcons.Info) {
+                        Dashboard.open { message -> dashboardError = message }
+                    }
+                }
+            }
+        }
+        group("维护") {
+            CardListGroup {
+                item(key = "config") {
+                    ArrowRow("配置文件与备份", "查看、导入与恢复配置", startIcon = COUIIcons.File) { onNavigate("config") }
+                }
+                item(key = "logs") {
+                    ArrowRow("日志", "排查连不上、规则不生效等问题", startIcon = COUIIcons.Notes) { onNavigate("logs") }
+                }
+                item(key = "setup") {
+                    ArrowRow("重新运行向导", "重新检测本机网络并生成配置", startIcon = COUIIcons.Refresh) { onNavigate("setup") }
+                }
             }
         }
     }
@@ -681,23 +718,29 @@ private fun SettingsInterfaceSheet(state: SettingsState, host: String) {
             if (mode == "all") {
                 Text("热点、USB、蓝牙等所有共享网卡上连入的设备都走代理，之后新出现的共享网卡也会自动接管。" +
                     (effective?.let { "\n当前接管：${it.replace(",", "、")}" } ?: ""),
-                    fontSize = 13.sp, color = Tone.muted)
+                    style = COUITheme.textStyles.bodyS, color = Tone.muted)
             } else // 网卡多时列表在弹窗内滚动，底部说明保持可见
-            Card(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
-                colors = CardDefaults.defaultColors(color = MiuixTheme.colorScheme.secondaryContainer)) {
-                for (name in names) {
-                    val info = known.firstOrNull { it.name == name }
-                    val summary = listOfNotNull(
-                        when (info?.kind) { "wifi" -> "热点"; "usb" -> "USB"; "bluetooth" -> "蓝牙"; "ethernet" -> "有线"; else -> null },
-                        when { info == null -> "未出现"; info.state == "up" -> "已连接"; else -> "未启用" },
-                        if (info?.suggested == true) "推荐" else null,
-                    ).joinToString(" · ")
-                    CheckboxPreference(checked = name in selected, onCheckedChange = { state.toggleInterface(name) }, title = name,
-                        summary = summary, enabled = state.editable)
+            Card(
+                Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(rememberScrollState()),
+                colors = CardDefaults.defaultColors(color = COUITheme.colorScheme.container4),
+            ) {
+                CardListGroup {
+                    for (name in names) {
+                        val info = known.firstOrNull { it.name == name }
+                        val summary = listOfNotNull(
+                            when (info?.kind) { "wifi" -> "热点"; "usb" -> "USB"; "bluetooth" -> "蓝牙"; "ethernet" -> "有线"; else -> null },
+                            when { info == null -> "未出现"; info.state == "up" -> "已连接"; else -> "未启用" },
+                            if (info?.suggested == true) "推荐" else null,
+                        ).joinToString(" · ")
+                        item(key = "iface:$name") {
+                            CheckboxPreference(checked = name in selected, onCheckedChange = { state.toggleInterface(name) }, title = name,
+                                summary = summary, enabled = state.editable)
+                        }
+                    }
                 }
             }
             if (mode != "all") Text(if (mode == "exclude") "勾选的网卡上连入的设备直接上网，其余共享网卡（包括之后新出现的）都走代理。"
-                else "只有经由勾选网卡连入的设备流量会被代理。", fontSize = 13.sp, color = Tone.muted,
+                else "只有经由勾选网卡连入的设备流量会被代理。", style = COUITheme.textStyles.bodyS, color = Tone.muted,
                 modifier = Modifier.padding(top = 12.dp))
         }
     }
@@ -710,22 +753,29 @@ private fun SettingsSsidSheet(state: SettingsState, onAdd: () -> Unit) {
         Column(Modifier.fillMaxWidth().padding(bottom = 16.dp)) {
             val ssids = draft?.ssids?.settingsLines()?.split('\n').orEmpty()
             state.ssidError?.let { Banner(it, BannerKind.Error) }
-            Card(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
-                colors = CardDefaults.defaultColors(color = MiuixTheme.colorScheme.secondaryContainer)) {
-                ssids.forEachIndexed { index, ssid ->
-                    if (ssid.isNotEmpty()) BasicComponent(title = ssid, endActions = {
-                        IconButton(onClick = { state.removeSsid(index) }, enabled = state.editable) {
-                            Icon(MiuixIcons.Regular.Close, "移除 $ssid", tint = Tone.muted)
+            Card(
+                Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(rememberScrollState()),
+                colors = CardDefaults.defaultColors(color = COUITheme.colorScheme.container4),
+            ) {
+                CardListGroup {
+                    ssids.forEachIndexed { index, ssid ->
+                        if (ssid.isNotEmpty()) item(key = "ssid:$index") {
+                            BasicComponent(title = ssid, endActions = {
+                                IconButton(onClick = { state.removeSsid(index) }, enabled = state.editable) {
+                                    Icon(COUIIcons.Close, "移除 $ssid", tint = Tone.muted)
+                                }
+                            })
                         }
-                    })
+                    }
+                    if (ssids.none { it.isNotEmpty() }) item(key = "empty") {
+                        BasicComponent(title = "尚未添加", summary = "添加后才会按条件暂停或运行")
+                    }
                 }
-                if (ssids.none { it.isNotEmpty() }) BasicComponent(title = "尚未添加", summary = "添加后才会按条件暂停或运行")
             }
             Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                TextButton(if (state.ssidLoading) "读取中…" else "添加当前 Wi-Fi", onClick = { state.addCurrentSsid() },
-                    enabled = state.editable && !state.ssidLoading, modifier = Modifier.weight(1f))
-                TextButton("手动添加", onClick = onAdd, enabled = state.editable, modifier = Modifier.weight(1f),
-                    colors = ButtonDefaults.textButtonColorsPrimary())
+                ActionButton(if (state.ssidLoading) "读取中…" else "添加当前 Wi-Fi",
+                    enabled = state.editable && !state.ssidLoading) { state.addCurrentSsid() }
+                ActionButton("手动添加", primary = true, enabled = state.editable) { onAdd() }
             }
         }
     }
@@ -740,7 +790,7 @@ private fun SettingsAppPicker(state: SettingsState) {
         onDismissFinished = { state.pickerDismissed() },
     ) {
         Column(Modifier.fillMaxWidth().padding(bottom = 16.dp)) {
-            InputField("搜索应用名或包名", state.search) { state.search = it }
+            InputField("搜索应用名或包名", state.search, search = true) { state.search = it }
             Spacer(Modifier.height(12.dp))
             TabRowWithContour(
                 tabs = SettingsAppFilter.entries.map { if (it == SettingsAppFilter.SELECTED) "${it.title} ${state.pickerSelection.size}" else it.title },
@@ -763,22 +813,21 @@ private fun SettingsAppPicker(state: SettingsState) {
                     } && (needle.isEmpty() || app.label.lowercase().contains(needle) || app.packageName.lowercase().contains(needle))
                 }
             }
-            LazyColumn(Modifier.fillMaxWidth().heightIn(max = 440.dp)) {
+            LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false)) {
                 items(visible, key = { it.packageName }) { app ->
                     CheckboxPreference(
                         checked = app.packageName in state.pickerSelection,
                         onCheckedChange = { state.selectPackage(app.packageName) },
                         title = app.label,
                         summary = if (app.installed) app.packageName else "${app.packageName} · 未安装",
-                        startAction = { AppIcon(app.packageName, app.label, Modifier.padding(end = 12.dp)) },
+                        startAction = { AppIcon(app.packageName, app.label) },
                     )
                 }
-                if (visible.isEmpty() && !state.appsLoading) item { EmptyState(MiuixIcons.Regular.Search, "没有匹配的应用") }
+                if (visible.isEmpty() && !state.appsLoading) item { EmptyState(COUIIcons.Search, "没有匹配的应用") }
             }
             Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                TextButton("清空", onClick = { state.clearPicker() }, modifier = Modifier.weight(1f))
-                TextButton("完成", onClick = { state.closePicker(true) }, modifier = Modifier.weight(1f),
-                    colors = ButtonDefaults.textButtonColorsPrimary())
+                ActionButton("清空") { state.clearPicker() }
+                ActionButton("完成", primary = true) { state.closePicker(true) }
             }
         }
     }

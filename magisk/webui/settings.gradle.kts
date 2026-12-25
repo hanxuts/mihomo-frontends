@@ -6,4 +6,4 @@ pluginManagement {
     }
 }
 
-rootProject.name = "mihomo-miuix"
+rootProject.name = "mihomo-webui"

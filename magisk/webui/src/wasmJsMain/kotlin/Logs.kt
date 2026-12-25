@@ -4,7 +4,7 @@ package mihomo
 // 并在消息里标出协议、来源 --> 目标、命中的规则与使用的节点。每行一个列表项，长日志也不卡。
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -27,8 +28,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.theme.MiuixTheme
+import io.github.suqi8.coui.kmp.basic.Chip
+import io.github.suqi8.coui.kmp.basic.Text
+import io.github.suqi8.coui.kmp.theme.COUITheme
 
 internal enum class LogLevel(val title: String, val rank: Int) {
     DEBUG("调试", 0), INFO("信息", 1), WARNING("警告", 2), ERROR("错误", 3), OTHER("其它", 1)
@@ -70,7 +72,7 @@ internal fun parseLog(line: String): LogEntry {
 @Composable
 private fun levelColor(level: LogLevel): Color = when (level) {
     LogLevel.DEBUG -> Tone.muted
-    LogLevel.INFO -> MiuixTheme.colorScheme.primary
+    LogLevel.INFO -> COUITheme.colorScheme.primary
     LogLevel.WARNING -> Tone.warning
     LogLevel.ERROR -> Tone.danger
     LogLevel.OTHER -> Tone.muted
@@ -84,8 +86,8 @@ private val address = Regex("(\\[[0-9a-fA-F:]+\\]|\\d{1,3}(?:\\.\\d{1,3}){3}|[A-
 
 @Composable
 private fun highlight(message: String): AnnotatedString {
-    val primary = MiuixTheme.colorScheme.primary
-    val text = MiuixTheme.colorScheme.onSurface
+    val primary = COUITheme.colorScheme.primary
+    val text = COUITheme.colorScheme.labelPrimary
     val muted = Tone.muted
     val success = Tone.success
     val warning = Tone.warning
@@ -110,18 +112,12 @@ private fun highlight(message: String): AnnotatedString {
 
 @Composable
 internal fun LogLevelChips(selected: LogLevel?, counts: Map<LogLevel, Int>, onSelect: (LogLevel?) -> Unit) {
-    Row(Modifier.padding(horizontal = 12.dp).padding(bottom = 8.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        val options = listOf<LogLevel?>(null, LogLevel.ERROR, LogLevel.WARNING, LogLevel.INFO, LogLevel.DEBUG)
+    val options = listOf<LogLevel?>(null, LogLevel.ERROR, LogLevel.WARNING, LogLevel.INFO, LogLevel.DEBUG)
+    Row(Modifier.fillMaxWidth().padding(bottom = 8.dp).horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         for (level in options) {
-            val active = level == selected
-            val tint = if (level == null) MiuixTheme.colorScheme.primary else levelColor(level)
             val count = if (level == null) counts.values.sum() else counts[level] ?: 0
-            Box(Modifier.clip(RoundedCornerShape(10.dp))
-                .background(if (active) tint.copy(alpha = 0.16f) else MiuixTheme.colorScheme.surfaceContainer)
-                .clickable { onSelect(level) }.padding(horizontal = 10.dp, vertical = 6.dp)) {
-                Text("${level?.title ?: "全部"} $count", fontSize = 12.sp, color = if (active) tint else MiuixTheme.colorScheme.onSurface,
-                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal)
-            }
+            Chip(selected = level == selected, onClick = { onSelect(level) }, label = "${level?.title ?: "全部"} $count")
         }
     }
 }
@@ -132,13 +128,16 @@ internal fun LogLine(entry: LogEntry) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.Top) {
         Column(Modifier.widthIn(min = 52.dp), horizontalAlignment = Alignment.Start, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            if (entry.time.isNotEmpty()) Text(entry.time, fontSize = 11.sp, fontFamily = FontFamily.Monospace, color = Tone.muted)
+            if (entry.time.isNotEmpty()) Text(entry.time, style = COUITheme.textStyles.bodyS.copy(fontSize = 11.sp),
+                fontFamily = FontFamily.Monospace, color = COUITheme.colorScheme.labelSecondaryVariant)
             if (entry.level != LogLevel.OTHER) {
                 Box(Modifier.clip(RoundedCornerShape(4.dp)).background(color.copy(alpha = 0.14f)).padding(horizontal = 4.dp)) {
-                    Text(entry.level.name.take(4), fontSize = 10.sp, fontWeight = FontWeight.Bold, color = color, fontFamily = FontFamily.Monospace)
+                    Text(entry.level.name.take(4), style = COUITheme.textStyles.tag.copy(fontSize = 10.sp),
+                        fontWeight = FontWeight.Bold, color = color, fontFamily = FontFamily.Monospace)
                 }
             }
         }
-        Text(highlight(entry.message), fontSize = 12.sp, lineHeight = 17.sp, fontFamily = FontFamily.Monospace, modifier = Modifier.weight(1f))
+        Text(highlight(entry.message), style = COUITheme.textStyles.bodyS.copy(fontSize = 12.sp, lineHeight = 17.sp),
+            fontFamily = FontFamily.Monospace, modifier = Modifier.weight(1f))
     }
 }
