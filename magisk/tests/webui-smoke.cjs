@@ -275,6 +275,21 @@ async function selectWifiOnly(page) {
     assert.equal(await hasFloatingNav(page), true, 'scrolling up must restore the bottom navigation');
     await scrollTop(page);
 
+    const initialNav = await navigationTarget(page, '首页');
+    await page.evaluate(() => document.documentElement.style.setProperty('--safe-area-inset-bottom', '44px'));
+    await until(async () => {
+      const current = await navigationTarget(page, '首页');
+      return current && Math.abs(current.box.y - (initialNav.box.y - 44)) <= 1;
+    }, 'bottom navigation must follow the injected safe-area inset');
+    const insetNav = await navigationTarget(page, '首页');
+    const composeBottom = await page.locator('#composeApp').evaluate(el => el.getBoundingClientRect().bottom);
+    assert.ok(insetNav.box.y + insetNav.box.height <= composeBottom, 'bottom navigation must stay inside the safe viewport');
+    await page.evaluate(() => document.documentElement.style.setProperty('--safe-area-inset-bottom', '0px'));
+    await until(async () => {
+      const current = await navigationTarget(page, '首页');
+      return current && Math.abs(current.box.y - initialNav.box.y) <= 1;
+    }, 'bottom navigation must restore after clearing the safe-area inset');
+
     await goTab(page, '更多');
     await page.waitForTimeout(400);
     for (const title of ['设备', 'Tailscale', '共享高级设置', '内核配置', '更新', 'Sub-Store', '配置文件与备份', '网页管理', '设备控制', '日志', '重新运行向导']) {

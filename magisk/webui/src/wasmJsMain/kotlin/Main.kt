@@ -62,7 +62,6 @@ import io.github.suqi8.coui.kmp.basic.FloatingNavigationBarScrim
 import io.github.suqi8.coui.kmp.basic.Scaffold
 import io.github.suqi8.coui.kmp.basic.Text
 import io.github.suqi8.coui.kmp.basic.TextButton
-import io.github.suqi8.coui.kmp.effect.LocalCOUIMaterialEffectEnabled
 import io.github.suqi8.coui.kmp.icon.COUIIcons
 import io.github.suqi8.coui.kmp.icon.extended.Home
 import io.github.suqi8.coui.kmp.icon.extended.Layers
@@ -474,9 +473,7 @@ fun main() {
                     tag = defaults.tag.copy(fontFamily = loaded),
                 )
             }
-            COUITheme(colors = colors, textStyles = styles) {
-                CompositionLocalProvider(LocalCOUIMaterialEffectEnabled provides false) { MihomoApp() }
-            }
+            COUITheme(colors = colors, textStyles = styles) { MihomoApp() }
         }
     }
 }

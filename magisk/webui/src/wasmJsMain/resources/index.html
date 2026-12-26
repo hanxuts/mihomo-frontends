@@ -25,11 +25,12 @@
       right: var(--safe-area-inset-right, env(safe-area-inset-right, 0px));
       bottom: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
       left: var(--safe-area-inset-left, env(safe-area-inset-left, 0px));
-      /* 手势全部交给 Compose：否则 WebView 接管纵向平移并发出 pointercancel，列表无法滑动 */
-      touch-action: none;
+      /* 根容器允许原生输入框滚动；Compose 自己的 Shadow DOM 画布由 bootstrap.js 单独锁定手势。 */
+      touch-action: auto;
       overscroll-behavior: none;
     }
-    #composeApp canvas { touch-action: none; }
+    #composeApp .mh-compose-surface { touch-action: none; }
+    textarea { touch-action: pan-x pan-y; }
     #loading {
       position: fixed;
       inset: 0;
