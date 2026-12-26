@@ -26,11 +26,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -38,6 +40,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
@@ -77,6 +80,33 @@ object Tone {
 }
 
 internal val LocalTabBarInset = staticCompositionLocalOf { 0.dp }
+
+/** 底部导航随纵向滚动自动隐藏/恢复：内容向下滚动时隐藏，向上滚动时显示。 */
+internal class BottomBarState {
+    var visible by mutableStateOf(true)
+        private set
+    private var movement = 0f
+
+    fun reset() {
+        visible = true
+        movement = 0f
+    }
+
+    fun onUserScroll(deltaY: Float, threshold: Float) {
+        if (deltaY == 0f) return
+        movement = if (movement * deltaY < 0f) deltaY else movement + deltaY
+        // 正 delta 为内容向下滚动（手指上滑 / 滚轮向下）：收起；负 delta 为向上滚动：恢复。
+        if (movement >= threshold) {
+            visible = false
+            movement = 0f
+        } else if (movement <= -threshold) {
+            visible = true
+            movement = 0f
+        }
+    }
+}
+
+internal val LocalBottomBarState = staticCompositionLocalOf<BottomBarState?> { null }
 val LocalWideLayout = staticCompositionLocalOf { false }
 val LocalPageWidth = staticCompositionLocalOf { 720.dp }
 /** 当前页是否正显示在前台（分页器里常驻的其它标签为 false），页面据此决定何时刷新数据。 */
@@ -101,6 +131,23 @@ fun Page(
     val behavior = if (wide) null else COUIScrollBehavior()
     val width = if (fullWidth) LocalPageWidth.current else LocalPageWidth.current.coerceAtMost(960.dp)
     val inset = LocalTabBarInset.current
+    val bottomBarState = LocalBottomBarState.current
+    val active = LocalPageActive.current
+    val scrollThreshold = with(LocalDensity.current) { 64.dp.toPx() }
+    LaunchedEffect(listState, active, bottomBarState, scrollThreshold) {
+        if (!active || bottomBarState == null) return@LaunchedEffect
+        var previousIndex = listState.firstVisibleItemIndex
+        var previousOffset = listState.firstVisibleItemScrollOffset
+        snapshotFlow { listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset }.collect { (index, offset) ->
+            if (index == previousIndex) {
+                bottomBarState.onUserScroll((offset - previousOffset).toFloat(), scrollThreshold)
+            } else {
+                bottomBarState.onUserScroll(if (index > previousIndex) scrollThreshold else -scrollThreshold, scrollThreshold)
+            }
+            previousIndex = index
+            previousOffset = offset
+        }
+    }
     val barColor = COUITheme.colorScheme.bottomBar
     Box(modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         Scaffold(

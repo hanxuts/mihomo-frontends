@@ -202,7 +202,7 @@ async function pickNavBox(page, locator) {
     const centerX = box.x + box.width / 2;
     const centerY = box.y + box.height / 2;
     if (centerX < 0 || centerX > viewport.width) continue;
-    if (centerY < viewport.height - 150 && centerX > 115) continue;
+    if (centerY <= viewport.height - 150 || centerY > viewport.height) continue;
     return { locator: item, box };
   }
   return null;
@@ -244,7 +244,7 @@ async function hasFloatingNav(page) {
     const box = await item.boundingBox().catch(() => null);
     if (box && box.width > 0 && box.height > 0 && box.y + box.height / 2 > viewport.height - 160) return true;
   }
-  for (const name of ['首页', '代理', '设备', '设置']) {
+  for (const name of ['首页', '代理', '连接', '设置', '更多']) {
     const found = await findNavigation(page, name);
     if (found && found.box.y + found.box.height / 2 > viewport.height - 160) return true;
   }
@@ -307,9 +307,9 @@ async function assertNoWrites(page) {
   assert.deepEqual(await page.evaluate(() => window.__liveMock.writes), [], 'read-only/disabled controls must not call write APIs');
 }
 
-async function tryDisabled(page, target) {
+async function tryDisabled(page, target, bottom) {
   const found = await waitForBox(page, target, {
-    bottom: await safeBottom(page),
+    bottom: bottom ?? await safeBottom(page),
     timeout: 5000,
     description: 'disabled control',
   }).catch(() => null);
@@ -426,48 +426,47 @@ async function proxyScenario(page) {
 }
 
 async function connectionScenario(page) {
-  const shortcut = button(page, '连接');
-  await seek(page, shortcut, 700);
-  await click(page, shortcut);
+  await go(page, '连接');
   const newest = connection(page, 239);
   await waitForBox(page, newest, { bottom: await safeBottom(page), description: 'newest connection row' });
   const mounted = await mountedConnections(page);
   assert.ok(mounted > 0 && mounted < 40, `connection list must virtualize rows; mounted ${mounted}`);
   await seek(page, connection(page, 40), 1000000);
   assert.equal(await connection(page, 39).count(), 0, 'only latest 200 of 240 records are rendered');
-  await seek(page, newest, -1000000);
+  await wheel(page, -1000000);
+  await page.waitForTimeout(500);
+  await waitForBox(page, newest, { bottom: await safeBottom(page), description: 'newest connection row after scrolling back' });
   await holdFailure(page, '/connections');
   await click(page, button(page, '刷新连接'));
   await awaitPending(page, '/connections');
   await waitForBox(page, newest, { bottom: await safeBottom(page), description: 'newest connection row while refreshing' });
-  await tryDisabled(page, button(page, '断开全部'));
+  await tryDisabled(page, page.locator('[aria-label="断开全部"]').first());
   await releaseFailure(page, '/connections');
   await waitForBox(page, newest, { bottom: await safeBottom(page), description: 'newest connection row after failed refresh' });
-  await tryDisabled(page, button(page, '断开全部'));
+  await tryDisabled(page, page.locator('[aria-label="断开全部"]').first());
   const readsBefore = await page.evaluate(() => window.__liveMock.reads['/connections'] || 0);
   await click(page, button(page, '刷新连接'));
   await page.waitForFunction(count => (window.__liveMock.reads['/connections'] || 0) > count, readsBefore);
   await page.waitForTimeout(300);
   await waitForBox(page, newest, { bottom: await safeBottom(page), description: 'newest connection row after retry' });
   await click(page, button(page, '断开全部'));
-  await waitForBox(page, button(page, '断开'), { bottom: await safeBottom(page), description: 'disconnect confirmation after retry' });
-  await click(page, button(page, '取消'));
+  await waitForBox(page, button(page, '断开'), { description: 'disconnect confirmation after retry' });
+  const cancel = await waitForBox(page, button(page, '取消'), { description: 'cancel disconnect confirmation' });
+  await clickBox(page, cancel.box);
   await page.waitForTimeout(300);
   await assertNoWrites(page);
   await page.reload();
   await page.locator('#loading').waitFor({ state: 'detached', timeout: 60000 });
-  await navigationTarget(page, '代理');
-  await seek(page, shortcut, 700);
-  await click(page, shortcut);
+  await go(page, '连接');
   await click(page, connection(page, 237));
-  await tryDisabled(page, button(page, '断开此连接'));
+  await tryDisabled(page, button(page, '断开此连接'), 0);
   await page.reload();
   await page.locator('#loading').waitFor({ state: 'detached', timeout: 60000 });
-  await navigationTarget(page, '代理');
-  await seek(page, shortcut, 700);
-  await click(page, shortcut);
+  await go(page, '连接');
   await click(page, connection(page, 238));
-  await click(page, button(page, '断开此连接'));
+  const disconnect = await waitForBox(page, button(page, '断开此连接'), { description: 'disconnect this connection' });
+  await clickBox(page, disconnect.box);
+  await page.waitForTimeout(300);
   const writes = await page.evaluate(() => window.__liveMock.writes);
   assert.equal(writes.length, 1);
   assert.ok(writes[0].payload.path.includes('duplicate'), 'duplicate-ID row must trigger disconnect write');

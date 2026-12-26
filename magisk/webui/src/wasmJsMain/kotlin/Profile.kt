@@ -37,8 +37,8 @@ import io.github.suqi8.coui.kmp.basic.CardListGroup
 import io.github.suqi8.coui.kmp.basic.TextButton
 import io.github.suqi8.coui.kmp.icon.COUIIcons
 import io.github.suqi8.coui.kmp.icon.extended.Add
+import io.github.suqi8.coui.kmp.icon.extended.Folder
 import io.github.suqi8.coui.kmp.icon.extended.Layers
-import io.github.suqi8.coui.kmp.icon.extended.Link
 import io.github.suqi8.coui.kmp.icon.extended.Search
 import io.github.suqi8.coui.kmp.icon.extended.Settings
 import io.github.suqi8.coui.kmp.icon.extended.Tune
@@ -416,9 +416,9 @@ fun ProfilePage(onBack: () -> Unit) {
                     for (s in state.sections) {
                         val icon = when (s.id) {
                             "basic" -> COUIIcons.Settings
-                            "controller" -> COUIIcons.Layers
+                            "controller" -> COUIIcons.Folder
                             "dns" -> COUIIcons.Search
-                            else -> COUIIcons.Link
+                            else -> COUIIcons.Layers
                         }
                         item(key = s.id) { ArrowRow(s.title, s.summary, startIcon = icon) { opened = s.id } }
                     }

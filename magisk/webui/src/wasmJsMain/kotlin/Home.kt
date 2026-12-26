@@ -52,7 +52,6 @@ import io.github.suqi8.coui.kmp.basic.Text
 import io.github.suqi8.coui.kmp.basic.TextButton
 import io.github.suqi8.coui.kmp.icon.COUIIcons
 import io.github.suqi8.coui.kmp.icon.extended.Info
-import io.github.suqi8.coui.kmp.icon.extended.Layers
 import io.github.suqi8.coui.kmp.icon.extended.Link
 import io.github.suqi8.coui.kmp.icon.extended.Notes
 import io.github.suqi8.coui.kmp.icon.extended.Ok
@@ -392,7 +391,7 @@ fun HomePage(onNavigate: (String) -> Unit) {
     val active = LocalPageActive.current
     // 状态已读过就不再整页重读（那会让按钮短暂不可用、要等几秒）；后台轮询会每 30 秒静默刷新一次
     LaunchedEffect(active) { if (active && state.status == null && liveIdle) liveRead("读取状态中…") { state.load() } }
-    Page(title = "mihomo", actions = {
+    Page(title = "Mihomo eBPF", actions = {
         BarAction(COUIIcons.Refresh, "刷新", enabled = liveIdle) {
             state.refresh()
             if (state.running == true) liveScope.launch { home.pollSlow() }
@@ -894,26 +893,17 @@ private fun Shortcuts(onNavigate: (String) -> Unit) {
     val entries = listOf(
         ShortcutEntry(COUIIcons.Link, "连接") { onNavigate("connections") },
         ShortcutEntry(COUIIcons.Notes, "日志") { onNavigate("logs") },
-        ShortcutEntry(COUIIcons.Layers, "面板") {
-            LiveOverview.feedback.clear()
-            Dashboard.open { message -> LiveOverview.feedback.error = message }
-        },
         ShortcutEntry(COUIIcons.Settings, "内核配置") { onNavigate("profile") },
     )
     Card(
         Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp).fillMaxWidth(),
         insideMargin = PaddingValues(0.dp),
     ) {
-        BoxWithConstraints(Modifier.fillMaxWidth()) {
-            val columns = if (maxWidth < 360.dp) 2 else 4
-            Column(Modifier.fillMaxWidth().padding(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                for (row in entries.chunked(columns)) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        for (entry in row) Shortcut(entry.icon, entry.label, Modifier.weight(1f), entry.onClick)
-                        repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
-                    }
-                }
-            }
+        Row(
+            Modifier.fillMaxWidth().padding(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            for (entry in entries) Shortcut(entry.icon, entry.label, Modifier.weight(1f), entry.onClick)
         }
     }
 }

@@ -92,6 +92,21 @@ internal object SubStoreState {
         providerUrls = currentProviderUrls()
     }
 
+    fun open(url: String) {
+        if (url.isEmpty()) return
+        error = ""
+        notice = ""
+        scope.launch {
+            try {
+                request("openUrl", json("url" to url))
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                error = failure.message ?: "无法打开浏览器"
+            }
+        }
+    }
+
     private suspend fun currentProviderUrls(): Set<String> {
         val content = request("configRead").string("content")
         return request("configSchema", json("content" to content)).objects("providers").mapNotNull { provider ->
@@ -210,8 +225,7 @@ fun SubStorePage(onBack: () -> Unit) {
                         state.mode == "local" && !state.running -> "Sub-Store 没有运行"
                         else -> "当前经网页管理访问：请开启「允许局域网访问」"
                     }, enabled = open.isNotEmpty()) {
-                        state.notice = ""
-                        Dashboard.openUrl(open) { state.error = it }
+                        state.open(open)
                     }
                 }
                 item(key = "list") {

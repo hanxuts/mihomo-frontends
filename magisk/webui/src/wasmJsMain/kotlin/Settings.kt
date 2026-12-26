@@ -36,17 +36,9 @@ import io.github.suqi8.coui.kmp.basic.IconButton
 import io.github.suqi8.coui.kmp.basic.TabRowWithContour
 import io.github.suqi8.coui.kmp.basic.Text
 import io.github.suqi8.coui.kmp.icon.COUIIcons
-import io.github.suqi8.coui.kmp.icon.extended.Backup
 import io.github.suqi8.coui.kmp.icon.extended.Close
-import io.github.suqi8.coui.kmp.icon.extended.File
-import io.github.suqi8.coui.kmp.icon.extended.Info
-import io.github.suqi8.coui.kmp.icon.extended.Layers
-import io.github.suqi8.coui.kmp.icon.extended.Link
-import io.github.suqi8.coui.kmp.icon.extended.Notes
 import io.github.suqi8.coui.kmp.icon.extended.Refresh
 import io.github.suqi8.coui.kmp.icon.extended.Search
-import io.github.suqi8.coui.kmp.icon.extended.Tune
-import io.github.suqi8.coui.kmp.icon.extended.Update
 import io.github.suqi8.coui.kmp.preference.CheckboxPreference
 import io.github.suqi8.coui.kmp.theme.COUITheme
 
@@ -558,14 +550,13 @@ internal object TetherPolicy {
 }
 
 
-/** 设置：运行策略（自启、共享、应用绕过、Wi-Fi 条件），改动后底部出现保存条。 */
+/** 设置：本机运行策略（自启、应用绕过、Wi-Fi 条件），改动后底部出现保存条。 */
 @Composable
-fun SettingsPage(onNavigate: (String) -> Unit) {
+fun SettingsPage() {
     val state = settingsState
     LaunchedEffect(Unit) { state.loadOnce() }
     val draft = state.draft
     var editSsid by remember { mutableStateOf(false) }
-    var dashboardError by remember { mutableStateOf("") }
     Page(
         title = "设置",
         actions = {
@@ -580,7 +571,6 @@ fun SettingsPage(onNavigate: (String) -> Unit) {
     ) {
         banner(if (state.policyLoading || state.saving) (state.notice ?: "读取中…") else "", BannerKind.Progress, "progress")
         banner(state.policyError.orEmpty(), BannerKind.Error, "error")
-        banner(dashboardError, BannerKind.Error, "dashboard")
         if (!state.policyLoading && !state.saving) banner(state.notice.orEmpty(), BannerKind.Success, "notice")
         if (draft == null) {
             if (!state.policyLoading) item(key = "retry") {
@@ -594,17 +584,6 @@ fun SettingsPage(onNavigate: (String) -> Unit) {
                     SwitchRow("开机自启", draft.autostart, "开机后按 Wi-Fi 条件自动运行", enabled = state.editable) { value ->
                         state.edit { it.copy(autostart = value) }
                     }
-                }
-            }
-        }
-        group("共享代理") {
-            CardListGroup {
-                item(key = "devices") {
-                    ArrowRow("热点与共享设备", "Wi-Fi 热点、USB、蓝牙共享的开关，共享设备走不走代理",
-                        value = if (state.saved?.tethering == true) "代理已开启" else "代理未开启") { onNavigate("devices") }
-                }
-                item(key = "network") {
-                    ArrowRow("共享高级设置", "共享方式、共享设备的 DNS 等") { onNavigate("network") }
                 }
             }
         }
@@ -636,51 +615,6 @@ fun SettingsPage(onNavigate: (String) -> Unit) {
                         InfoRow("当前状态", if (state.allowed == true) "允许运行" else "已暂停",
                             valueColor = if (state.allowed == true) Tone.success else Tone.warning)
                     }
-                }
-            }
-        }
-        group("代理与内核") {
-            CardListGroup {
-                item(key = "profile") {
-                    ArrowRow("内核配置", "订阅、分流规则、DNS 与透明代理参数", startIcon = COUIIcons.Tune) { onNavigate("profile") }
-                }
-                item(key = "updates") {
-                    ArrowRow("更新", "模块、内核、面板、GEO 数据、订阅与规则集", startIcon = COUIIcons.Update) { onNavigate("updates") }
-                }
-                item(key = "substore") {
-                    ArrowRow("Sub-Store", "合并、筛选多个机场订阅后交给内核", startIcon = COUIIcons.Backup) { onNavigate("substore") }
-                }
-            }
-        }
-        group("远程访问") {
-            CardListGroup {
-                item(key = "webui") {
-                    ArrowRow("网页管理", "在其它设备的浏览器里管理本模块", startIcon = COUIIcons.Link) { onNavigate("webui") }
-                }
-                item(key = "enhanced") {
-                    ArrowRow("设备控制", "增强功能：短信、电量、热点、终端与屏幕", startIcon = COUIIcons.Tune) { onNavigate("enhanced") }
-                }
-                item(key = "tailscale") {
-                    ArrowRow("Tailscale", "在外网安全访问本机与家里的设备", startIcon = COUIIcons.Layers) { onNavigate("tailscale") }
-                }
-                item(key = "dashboard") {
-                    ArrowRow("zashboard 面板", if (Dashboard.opening) "正在打开…" else "功能更全的代理面板，在浏览器里打开",
-                        startIcon = COUIIcons.Info) {
-                        Dashboard.open { message -> dashboardError = message }
-                    }
-                }
-            }
-        }
-        group("维护") {
-            CardListGroup {
-                item(key = "config") {
-                    ArrowRow("配置文件与备份", "查看、导入与恢复配置", startIcon = COUIIcons.File) { onNavigate("config") }
-                }
-                item(key = "logs") {
-                    ArrowRow("日志", "排查连不上、规则不生效等问题", startIcon = COUIIcons.Notes) { onNavigate("logs") }
-                }
-                item(key = "setup") {
-                    ArrowRow("重新运行向导", "重新检测本机网络并生成配置", startIcon = COUIIcons.Refresh) { onNavigate("setup") }
                 }
             }
         }

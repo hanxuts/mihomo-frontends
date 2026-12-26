@@ -69,7 +69,7 @@ async function pickNavBox(page, locator) {
     const centerX = box.x + box.width / 2;
     const centerY = box.y + box.height / 2;
     if (centerX < 0 || centerX > viewport.width) continue;
-    if (centerY < viewport.height - 150 && centerX > 115) continue;
+    if (centerY <= viewport.height - 150 || centerY > viewport.height) continue;
     return { locator: item, box };
   }
   return null;
@@ -103,7 +103,7 @@ async function navigationTarget(page, name, timeout = 20000) {
 
 async function floatingNavTop(page) {
   let top = Infinity;
-  for (const name of ['首页', '代理', '设备', '设置']) {
+  for (const name of ['首页', '代理', '连接', '设置', '更多']) {
     const found = await findNavigation(page, name);
     if (!found) continue;
     const viewport = page.viewportSize();
@@ -206,7 +206,7 @@ async function clickRow(page, title) {
     });
     await page.goto(webuiUrl, { waitUntil: 'domcontentloaded' });
     await page.locator('#loading').waitFor({ state: 'detached', timeout: 60000 });
-    await goTab(page, '设置');
+    await goTab(page, '更多');
     await clickRow(page, '网页管理');
     const refresh = page.getByRole('button', { name: '重新读取', exact: true });
     const refreshBox = await waitForBox(page, refresh, { description: 'refresh button' });

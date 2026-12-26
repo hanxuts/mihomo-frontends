@@ -182,7 +182,7 @@ async function pickNavBox(page, locator) {
     const centerX = box.x + box.width / 2;
     const centerY = box.y + box.height / 2;
     if (centerX < 0 || centerX > viewport.width) continue;
-    if (centerY < viewport.height - 150 && centerX > 115) continue;
+    if (centerY <= viewport.height - 150 || centerY > viewport.height) continue;
     return { locator: item, box };
   }
   return null;

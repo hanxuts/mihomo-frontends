@@ -513,7 +513,7 @@ internal fun ClientRow(client: SharedClient, compact: Boolean = false) {
 }
 
 @Composable
-fun DevicesPage(onBack: (() -> Unit)?, onNavigate: (String) -> Unit) {
+fun DevicesPage(onBack: () -> Unit, onNavigate: (String) -> Unit) {
     val state = ProfileState
     val devices = SharedDevices
     val active = LocalPageActive.current
@@ -526,7 +526,7 @@ fun DevicesPage(onBack: (() -> Unit)?, onNavigate: (String) -> Unit) {
     val showBar = state.dirty && !devices.pending
     Page(
         title = "设备",
-        navigationIcon = { onBack?.let { BackIcon(it) } },
+        navigationIcon = { BackIcon(onBack) },
         bottomBar = if (showBar) {
             {
                 ActionButton("撤销", enabled = state.busy.isEmpty()) { devices.discard() }

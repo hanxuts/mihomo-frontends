@@ -49,10 +49,10 @@ import io.github.suqi8.coui.kmp.icon.COUIIcons
 import io.github.suqi8.coui.kmp.icon.extended.ChevronForward
 import io.github.suqi8.coui.kmp.icon.extended.Delete
 import io.github.suqi8.coui.kmp.icon.extended.Info
+import io.github.suqi8.coui.kmp.icon.extended.Layers
 import io.github.suqi8.coui.kmp.icon.extended.Link
 import io.github.suqi8.coui.kmp.icon.extended.Ok
 import io.github.suqi8.coui.kmp.icon.extended.Refresh
-import io.github.suqi8.coui.kmp.icon.extended.Tune
 import io.github.suqi8.coui.kmp.theme.COUITheme
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -89,7 +89,7 @@ fun ProxiesPage(onBack: (() -> Unit)?) {
             else -> ""
         }, BannerKind.Info, "snapshot")
         val groups = state.groups?.filter { !it.hidden }
-        if (groups != null && groups.isEmpty()) item(key = "empty") { EmptyState(COUIIcons.Tune, "没有策略组，请先启动服务") }
+        if (groups != null && groups.isEmpty()) item(key = "empty") { EmptyState(COUIIcons.Layers, "没有策略组，请先启动服务") }
         for (group in groups.orEmpty()) {
             val open = group.key in expanded
             item(key = "group:${group.key}") {
@@ -367,13 +367,15 @@ internal fun GroupIcon(url: String, name: String, size: Dp = 36.dp) {
 
 /** 连接：搜索 + 列表，点按查看详情并可断开；5 秒自动刷新。 */
 @Composable
-fun ConnectionsPage(onBack: () -> Unit) {
+fun ConnectionsPage(onBack: (() -> Unit)?) {
     val state = LiveConnections
+    val active = LocalPageActive.current
     var query by remember { mutableStateOf("") }
     var detail by remember { mutableStateOf<LiveConnection?>(null) }
     var detailVisible by remember { mutableStateOf(false) }
     var confirmAll by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
+    LaunchedEffect(active) {
+        if (!active) return@LaunchedEffect
         liveRead("读取连接中…") { state.load() }
         while (true) {
             delay(5000)
@@ -393,7 +395,7 @@ fun ConnectionsPage(onBack: () -> Unit) {
         title = "连接",
         fullWidth = true,
         subtitle = state.total?.let { "共 $it 个 · 上传 ${formatBytes(state.upload)} 下载 ${formatBytes(state.download)}" } ?: "",
-        navigationIcon = { BackIcon(onBack) },
+        navigationIcon = { if (onBack != null) BackIcon(onBack) },
         actions = {
             BarAction(COUIIcons.Refresh, "刷新连接", enabled = liveIdle) { state.refresh() }
             BarAction(COUIIcons.Delete, "断开全部", enabled = state.writable && connections.isNotEmpty()) { confirmAll = true }

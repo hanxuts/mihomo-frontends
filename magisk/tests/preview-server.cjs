@@ -208,7 +208,10 @@ function mockBackend() {
         break;
       }
       case 'scrcpyUrl': result = { ok: true, url: location.origin + '/enhanced/scrcpy/' }; break;
-      case 'dashboard': result = { ok: true, available: true, url: 'http://127.0.0.1:9090/ui/#/setup?hostname=127.0.0.1&port=9090' }; break;
+      case 'dashboardUpgrade':
+        window.__dashboardUpgradeCount = (window.__dashboardUpgradeCount || 0) + 1;
+        result = { ok: true };
+        break;
       case 'qrCode': {
         const code = window.qrcode(0, 'M');
         code.addData(payload.text, 'Byte');

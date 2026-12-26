@@ -1576,16 +1576,9 @@ test('timed-out session reads allow retry and ignore late unauthorized responses
   assertClean(bridge);
 });
 
-test('dashboard builds a zashboard setup link for the manager and for remote access', async () => {
-  const local = makeBridge({ handler: (command) => command === scriptRoot + 'host.sh controller' ? result('external-controller: 0.0.0.0:9090\nsecret: "k e"\nexternal-ui: ./dashboard') : undefined });
-  const direct = await local.request('dashboard');
-  assert.equal(direct.available, true);
-  assert.equal(direct.url, 'http://127.0.0.1:9090/ui/#/setup?disableUpgradeCore=1&secret=k+e&hostname=127.0.0.1&port=9090');
-  const remote = remoteBridge((body) => body.args[0] === 'controller' ? { errno: 0, stdout: 'external-controller: 127.0.0.1:9090\nexternal-ui: ui', stderr: '' } : undefined);
-  const proxied = await remote.request('dashboard');
-  assert.equal(proxied.url, 'http://192.168.1.5:9099/clash/ui/#/setup?disableUpgradeCore=1&hostname=192.168.1.5&port=9099&secondaryPath=%2Fclash&http=1');
-  const none = makeBridge({ handler: (command) => command === scriptRoot + 'host.sh controller' ? result('external-controller: 127.0.0.1:9090') : undefined });
-  assert.equal((await none.request('dashboard')).available, false);
+test('dashboard launcher is no longer registered', async () => {
+  const bridge = makeBridge();
+  assert.deepEqual(await bridge.request('dashboard'), { ok: false, error: '不支持的操作' });
 });
 
 test('diagnostics redacts links, secrets, UUIDs and public addresses', async () => {

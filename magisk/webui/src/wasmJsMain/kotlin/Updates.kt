@@ -15,7 +15,8 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 import io.github.suqi8.coui.kmp.basic.CardListGroup
 import io.github.suqi8.coui.kmp.icon.COUIIcons
-import io.github.suqi8.coui.kmp.icon.extended.Backup
+import io.github.suqi8.coui.kmp.icon.extended.Download
+import io.github.suqi8.coui.kmp.icon.extended.Store
 import io.github.suqi8.coui.kmp.icon.extended.Update
 
 /** 更新页的在线数据更新：面板、GEO 数据、订阅、规则集。离开页面也继续跑完，回来能看到结果。 */
@@ -89,10 +90,10 @@ fun UpdatesPage(onBack: () -> Unit, onNavigate: (String) -> Unit) {
                     ArrowRow("模块", "检查并升级本模块，升级后立即生效", startIcon = COUIIcons.Update) { onNavigate("module") }
                 }
                 item(key = "core") {
-                    ArrowRow("mihomo 内核", "下载、更新或回滚内核", startIcon = COUIIcons.Update) { onNavigate("core") }
+                    ArrowRow("mihomo 内核", "下载、更新或回滚内核", startIcon = COUIIcons.Download) { onNavigate("core") }
                 }
                 item(key = "substore") {
-                    ArrowRow("Sub-Store", "后端与网页前端的安装和更新", startIcon = COUIIcons.Backup) { onNavigate("substore") }
+                    ArrowRow("Sub-Store", "后端与网页前端的安装和更新", startIcon = COUIIcons.Store) { onNavigate("substore") }
                 }
             }
         }

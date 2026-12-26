@@ -12,14 +12,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -53,7 +50,6 @@ import androidx.compose.ui.platform.LocalFontFamilyResolver
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.platform.Font
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.ComposeViewport
 import io.github.suqi8.coui.kmp.basic.ButtonDefaults
@@ -63,21 +59,16 @@ import io.github.suqi8.coui.kmp.basic.FloatingNavigationBar
 import io.github.suqi8.coui.kmp.basic.FloatingNavigationBarDefaults
 import io.github.suqi8.coui.kmp.basic.FloatingNavigationBarItem
 import io.github.suqi8.coui.kmp.basic.FloatingNavigationBarScrim
-import io.github.suqi8.coui.kmp.basic.NavigationRail
-import io.github.suqi8.coui.kmp.basic.NavigationRailItem
 import io.github.suqi8.coui.kmp.basic.Scaffold
 import io.github.suqi8.coui.kmp.basic.Text
 import io.github.suqi8.coui.kmp.basic.TextButton
 import io.github.suqi8.coui.kmp.effect.LocalCOUIMaterialEffectEnabled
 import io.github.suqi8.coui.kmp.icon.COUIIcons
-import io.github.suqi8.coui.kmp.icon.extended.File
 import io.github.suqi8.coui.kmp.icon.extended.Home
 import io.github.suqi8.coui.kmp.icon.extended.Layers
 import io.github.suqi8.coui.kmp.icon.extended.Link
-import io.github.suqi8.coui.kmp.icon.extended.Notes
-import io.github.suqi8.coui.kmp.icon.extended.SearchDevice
+import io.github.suqi8.coui.kmp.icon.extended.More
 import io.github.suqi8.coui.kmp.icon.extended.Settings
-import io.github.suqi8.coui.kmp.icon.extended.Tune
 import io.github.suqi8.coui.kmp.theme.COUITheme
 import io.github.suqi8.coui.kmp.theme.darkColorScheme
 import io.github.suqi8.coui.kmp.theme.defaultTextStyles
@@ -207,10 +198,10 @@ fun AppIcon(packageName: String, label: String, modifier: Modifier = Modifier, l
 // ---------------- 导航 ----------------
 
 /** 主标签页。 */
-private val tabs = listOf("home" to "首页", "proxies" to "代理", "devices" to "设备", "settings" to "设置")
+private val tabs = listOf("home" to "首页", "proxies" to "代理", "connections" to "连接", "settings" to "设置", "more" to "更多")
 
 /** 子页面（压栈显示，带返回）。 */
-private val subPages = setOf("connections", "profile", "core", "config", "config-edit", "backups", "logs", "setup", "tailscale", "webui", "network", "substore", "enhanced", "module", "updates")
+private val subPages = setOf("devices", "profile", "core", "config", "config-edit", "backups", "logs", "setup", "tailscale", "webui", "network", "substore", "enhanced", "module", "updates")
 
 private class Navigator {
     var tab by mutableStateOf("home")
@@ -293,41 +284,28 @@ private fun MihomoApp() {
     }
 }
 
-private val RailWidth = 104.dp
-private val tabIcons = listOf(COUIIcons.Home, COUIIcons.Tune, COUIIcons.SearchDevice, COUIIcons.Settings)
-private val railLinks = tabs + listOf("connections" to "连接", "logs" to "日志", "tailscale" to "Tailscale", "webui" to "网页管理", "enhanced" to "设备控制")
-private val railIcons = tabIcons + listOf(COUIIcons.Link, COUIIcons.Notes, COUIIcons.Layers, COUIIcons.File, COUIIcons.Tune)
+private val tabIcons = listOf(COUIIcons.Home, COUIIcons.Layers, COUIIcons.Link, COUIIcons.Settings, COUIIcons.More)
 
 @Composable
 private fun AppShell(navigator: Navigator) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val wide = maxWidth >= 1000.dp
-        val contentWidth = if (wide) (maxWidth - RailWidth).coerceAtMost(1240.dp) else maxWidth.coerceAtMost(720.dp)
-        CompositionLocalProvider(LocalWideLayout provides wide, LocalPageWidth provides contentWidth) {
+        val contentWidth = maxWidth.coerceAtMost(if (wide) 1240.dp else 720.dp)
+        val bottomBar = remember { BottomBarState() }
+        // 底栏显隐不改变列表内容内边距：滚动收起时只移出悬浮底栏，避免滚动位置在边界反复重排。
+        val barInset = if (navigator.stack.isEmpty()) {
+            FloatingNavigationBarDefaults.Height + FloatingNavigationBarDefaults.VerticalOutSidePadding
+        } else 0.dp
+        LaunchedEffect(navigator.current, wide) { bottomBar.reset() }
+        CompositionLocalProvider(
+            LocalWideLayout provides wide,
+            LocalPageWidth provides contentWidth,
+            LocalBottomBarState provides bottomBar,
+            LocalTabBarInset provides barInset,
+        ) {
             // 首页的网速、出口、eBPF、订阅在 WebUI 打开期间一直在后台更新，切回首页直接显示，历史曲线不丢
             LaunchedEffect(Unit) { LiveHome.run() }
-            Row(Modifier.fillMaxSize()) {
-                if (wide) DesktopNavigation(navigator)
-                Box(Modifier.weight(1f).fillMaxHeight()) { AppContent(navigator, wide) }
-            }
-        }
-    }
-}
-
-@Composable
-private fun DesktopNavigation(navigator: Navigator) {
-    NavigationRail(
-        modifier = Modifier.width(RailWidth), minWidth = RailWidth,
-        defaultWindowInsetsPadding = false, showDivider = false,
-        header = {
-            Text("mihomo", style = COUITheme.textStyles.headlineS, color = COUITheme.colorScheme.primaryText)
-            Text("本机 · 局域网 · Tailnet", style = COUITheme.textStyles.bodyXS, color = Tone.muted,
-                textAlign = TextAlign.Center, modifier = Modifier.padding(8.dp))
-        },
-    ) {
-        railLinks.forEachIndexed { index, (route, title) ->
-            NavigationRailItem(selected = navigator.current == route, onClick = { navigator.go(route) },
-                icon = railIcons[index], label = title)
+            AppContent(navigator, wide, bottomBar)
         }
     }
 }
@@ -338,8 +316,9 @@ private fun TabPage(index: Int, navigator: Navigator) {
     when (tabs[index].first) {
         "home" -> HomePage(navigator::go)
         "proxies" -> ProxiesPage(onBack = null)
-        "devices" -> DevicesPage(onBack = null, onNavigate = navigator::go)
-        else -> SettingsPage(navigator::go)
+        "connections" -> ConnectionsPage(onBack = null)
+        "settings" -> SettingsPage()
+        "more" -> MorePage(navigator::go)
     }
 }
 
@@ -347,8 +326,9 @@ private fun TabPage(index: Int, navigator: Navigator) {
 private val HiddenLayout = Modifier.layout { _, constraints -> layout(constraints.maxWidth, constraints.maxHeight) {} }
 
 @Composable
-private fun AppContent(navigator: Navigator, wide: Boolean) {
-    // 窄屏：四个主标签放在横向分页器里，可左右滑动切换；访问过的标签常驻，切换时不再重建整页。
+private fun AppContent(navigator: Navigator, wide: Boolean, bottomBar: BottomBarState) {
+    // 横屏与竖屏共用底部悬浮导航：主标签页可滚动收起，子页面不显示导航。
+    // 窄屏：五个主标签放在横向分页器里，可左右滑动切换；访问过的标签常驻，切换时不再重建整页。
     // 子页面盖在上面显示，返回时主标签原样还在（滚动位置、已读数据都保留）。
     val pager = rememberPagerState(initialPage = tabs.indexOfFirst { it.first == navigator.tab }.coerceAtLeast(0)) { tabs.size }
     val visited = remember { mutableStateMapOf<Int, Boolean>() }
@@ -358,7 +338,7 @@ private fun AppContent(navigator: Navigator, wide: Boolean) {
             if (target >= 0 && target != pager.targetPage) pager.animateScrollToPage(target)
         }
         LaunchedEffect(pager) {
-            // 宽屏期间侧栏能独立切换标签，订阅前先与导航状态对齐。
+            // 分页器切换前先与导航状态对齐。
             pager.scrollToPage(tabs.indexOfFirst { it.first == navigator.tab })
             snapshotFlow { pager.settledPage }.collect { page ->
                 if (navigator.tab != tabs[page].first) navigator.tab = tabs[page].first
@@ -401,10 +381,7 @@ private fun AppContent(navigator: Navigator, wide: Boolean) {
                         val near = index == pager.currentPage || index == pager.targetPage
                         LaunchedEffect(near) { if (near) visited[index] = true }
                         if (near || visited[index] == true) {
-                            CompositionLocalProvider(
-                                LocalPageActive provides (inTab && pager.settledPage == index),
-                                LocalTabBarInset provides (FloatingNavigationBarDefaults.Height + FloatingNavigationBarDefaults.VerticalOutSidePadding),
-                            ) { TabPage(index, navigator) }
+                            CompositionLocalProvider(LocalPageActive provides (inTab && pager.settledPage == index)) { TabPage(index, navigator) }
                         } else {
                             Box(Modifier.fillMaxSize().background(COUITheme.colorScheme.backgroundWithCard))
                         }
@@ -415,8 +392,9 @@ private fun AppContent(navigator: Navigator, wide: Boolean) {
                 when (route) {
                     "home" -> HomePage(navigator::go)
                     "proxies" -> ProxiesPage(onBack = if (navigator.stack.isEmpty()) null else back)
-                    "settings" -> SettingsPage(navigator::go)
-                    "connections" -> ConnectionsPage(onBack = back)
+                    "connections" -> ConnectionsPage(onBack = null)
+                    "settings" -> SettingsPage()
+                    "more" -> MorePage(navigator::go)
                     "profile" -> ProfilePage(onBack = back)
                     "core" -> CorePage(onBack = back)
                     "module" -> ModuleUpdatePage(onBack = back)
@@ -429,15 +407,20 @@ private fun AppContent(navigator: Navigator, wide: Boolean) {
                     "substore" -> SubStorePage(onBack = back)
                     "webui" -> WebUiPage(onBack = back, onNavigate = navigator::go)
                     "network" -> NetworkPage(onBack = back, onNavigate = navigator::go)
-                    "devices" -> DevicesPage(onBack = null, onNavigate = navigator::go)
+                    "devices" -> DevicesPage(onBack = back, onNavigate = navigator::go)
                     "enhanced" -> EnhancedPage(onBack = back, onNavigate = navigator::go)
                     "setup" -> SetupWizard(firstRun = false) { navigator.back(); LiveOverview.invalidate(); ProfileState.invalidate() }
                 }
             }
         }
-        if (!wide && navigator.stack.isEmpty()) {
-            FloatingNavigationBarScrim(Modifier.align(Alignment.BottomCenter), color = COUITheme.colorScheme.backgroundWithCard)
-            FloatingNavigationBar(Modifier.align(Alignment.BottomCenter), defaultWindowInsetsPadding = false) {
+        if (navigator.stack.isEmpty()) {
+            val barVisible = bottomBar.visible
+            if (barVisible) FloatingNavigationBarScrim(Modifier.align(Alignment.BottomCenter), color = COUITheme.colorScheme.backgroundWithCard)
+            FloatingNavigationBar(
+                modifier = Modifier.align(Alignment.BottomCenter),
+                visible = barVisible,
+                defaultWindowInsetsPadding = false,
+            ) {
                 tabs.forEachIndexed { index, (route, title) ->
                     FloatingNavigationBarItem(selected = navigator.tab == route, onClick = { navigator.go(route) },
                         icon = tabIcons[index], label = title)

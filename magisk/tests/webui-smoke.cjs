@@ -73,7 +73,7 @@ async function pickNavBox(page, locator) {
     const centerX = box.x + box.width / 2;
     const centerY = box.y + box.height / 2;
     if (centerX < 0 || centerX > viewport.width) continue;
-    if (centerY < viewport.height - 150 && centerX > 115) continue;
+    if (centerY <= viewport.height - 150 || centerY > viewport.height) continue;
     return { locator: item, box };
   }
   return null;
@@ -110,7 +110,7 @@ async function navigationTarget(page, name, timeout = 20000) {
 
 async function floatingNavTop(page) {
   let top = Infinity;
-  for (const name of ['首页', '代理', '设备', '设置']) {
+  for (const name of ['首页', '代理', '连接', '设置', '更多']) {
     const found = await findNavigation(page, name);
     if (!found) continue;
     const viewport = page.viewportSize();
@@ -247,11 +247,75 @@ async function selectWifiOnly(page) {
     });
     await page.goto(webuiUrl, { waitUntil: 'domcontentloaded' });
     await page.locator('#loading').waitFor({ state: 'detached', timeout: 60000 });
+    assert.equal(await page.title(), 'Mihomo eBPF', 'document title must use the module brand');
+    await waitForBox(page, page.getByText('Mihomo eBPF', { exact: true }), {
+      timeout: 10000,
+      description: 'home brand title',
+    });
     await navigationTarget(page, '首页');
+    for (const name of ['首页', '代理', '连接', '设置', '更多']) {
+      assert.ok(await findNavigation(page, name), `primary navigation must include ${name}`);
+    }
+    assert.equal(await findNavigation(page, '设备'), null, '设备 must not remain a primary tab');
+    for (const name of ['连接', '日志', '内核配置']) {
+      await waitForBox(page, page.getByText(name, { exact: true }), {
+        timeout: 10000,
+        description: `home shortcut ${name}`,
+      });
+    }
+    assert.equal(await page.getByText('面板', { exact: true }).count(), 0, 'home must not keep a panel shortcut');
     await page.waitForTimeout(900);
     await page.screenshot({ path: path.join(output, 'overview-light.png') });
+    await page.mouse.move(196, 500);
+    await page.mouse.wheel(0, 500);
+    await page.waitForTimeout(1000);
+    assert.equal(await hasFloatingNav(page), false, 'scrolling down must hide the bottom navigation');
+    await page.mouse.wheel(0, -250);
+    await page.waitForTimeout(1200);
+    assert.equal(await hasFloatingNav(page), true, 'scrolling up must restore the bottom navigation');
+    await scrollTop(page);
 
-    await goTab(page, '设备');
+    await goTab(page, '更多');
+    await page.waitForTimeout(400);
+    for (const title of ['设备', 'Tailscale', '共享高级设置', '内核配置', '更新', 'Sub-Store', '配置文件与备份', '网页管理', '设备控制', '日志', '重新运行向导']) {
+      await revealRow(page, title);
+    }
+    await scrollTop(page);
+    assert.equal(await page.getByText(/zashboard/i).count(), 0, 'more page must not expose the zashboard launcher');
+    await page.screenshot({ path: path.join(output, 'more-light.png') });
+    await clickRow(page, '更新');
+    await waitForBox(page, page.getByText('程序', { exact: true }), {
+      timeout: 10000,
+      description: 'updates program group',
+    });
+    await clickRow(page, '面板');
+    await waitForBox(page, page.getByText('面板已更新，浏览器里刷新一下即可', { exact: true }), {
+      timeout: 10000,
+      description: 'panel upgrade result',
+    });
+    assert.equal(await page.evaluate(() => window.__dashboardUpgradeCount), 1, 'panel update must call dashboardUpgrade once');
+    await page.waitForTimeout(300);
+    await page.screenshot({ path: path.join(output, 'updates-light.png') });
+    await browserBack(page);
+    await page.waitForTimeout(600);
+    await waitForBox(page, page.getByText('配置与内核', { exact: true }), {
+      timeout: 10000,
+      description: 'more page after returning from updates',
+    });
+    await clickRow(page, '内核配置');
+    await waitForBox(page, page.getByText('高级设置', { exact: true }), {
+      timeout: 10000,
+      description: 'profile advanced settings',
+    });
+    await page.waitForTimeout(300);
+    await page.screenshot({ path: path.join(output, 'profile-light.png') });
+    await browserBack(page);
+    await page.waitForTimeout(600);
+    await waitForBox(page, page.getByText('配置与内核', { exact: true }), {
+      timeout: 10000,
+      description: 'more page after returning from profile',
+    });
+    await clickRow(page, '设备');
     await clickRow(page, '共享网卡');
     for (const choice of ['全部网卡', '仅所选', '排除所选']) {
       await waitForBox(page, page.getByText(choice, { exact: true }), {
@@ -262,6 +326,12 @@ async function selectWifiOnly(page) {
     await page.waitForTimeout(500);
     await browserBack(page);
     await page.waitForTimeout(600);
+    await browserBack(page);
+    await page.waitForTimeout(600);
+    await waitForBox(page, page.getByText('设备与网络', { exact: true }), {
+      timeout: 10000,
+      description: 'more page after returning from devices',
+    });
 
     await goTab(page, '设置');
     await waitForBox(page, page.getByText('启动', { exact: true }), {
@@ -320,15 +390,43 @@ async function selectWifiOnly(page) {
     await page.setViewportSize({ width: 320, height: 740 });
     await page.waitForTimeout(700);
     await scrollTop(page);
+    for (const name of ['首页', '代理', '连接', '设置', '更多']) {
+      const target = await navigationTarget(page, name);
+      assert.ok(target.box.y + target.box.height / 2 > 740 - 150, `${name} must stay in the bottom bar at 320px`);
+    }
     await page.screenshot({ path: path.join(output, 'settings-320.png') });
 
     await page.setViewportSize({ width: 1440, height: 1000 });
     await page.waitForTimeout(900);
     await scrollTop(page);
     const wideSettings = await navigationTarget(page, '设置');
-    assert.ok(wideSettings.box.x + wideSettings.box.width / 2 < 130, 'wide layout must place navigation in the left rail');
+    const wideMore = await navigationTarget(page, '更多');
+    for (const target of [wideSettings, wideMore]) {
+      assert.ok(target.box.y + target.box.height / 2 > 1000 - 150, 'wide navigation must be in the bottom bar');
+      assert.ok(target.box.x + target.box.width / 2 > 130, 'wide navigation must not be in a left rail');
+    }
     await page.waitForTimeout(400);
     await page.screenshot({ path: path.join(output, 'wide-navigation.png') });
+    await goTab(page, '更多');
+    await page.waitForTimeout(500);
+    await page.screenshot({ path: path.join(output, 'wide-more.png') });
+    await goTab(page, '首页');
+    await page.mouse.move(720, 500);
+    await page.mouse.wheel(0, 500);
+    await page.waitForTimeout(1000);
+    assert.equal(await hasFloatingNav(page), false, 'landscape scrolling down must hide the bottom navigation');
+    await page.mouse.wheel(0, -250);
+    await page.waitForTimeout(1200);
+    assert.equal(await hasFloatingNav(page), true, 'landscape scrolling up must restore the bottom navigation');
+    await scrollTop(page);
+    await goTab(page, '更多');
+    await page.waitForTimeout(500);
+    await clickRow(page, '日志');
+    assert.equal(await findNavigation(page, '首页'), null, 'bottom navigation must be hidden on subpages');
+    await browserBack(page);
+    await page.waitForTimeout(600);
+    const wideHome = await navigationTarget(page, '首页');
+    assert.ok(wideHome.box.y + wideHome.box.height / 2 > 1000 - 150, 'landscape bottom navigation must return after leaving a subpage');
 
     assert.deepEqual(errors, []);
     assert.deepEqual(external, [], 'UI should load without external fonts or resources');

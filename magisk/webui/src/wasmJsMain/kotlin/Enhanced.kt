@@ -293,7 +293,7 @@ fun EnhancedPage(onBack: () -> Unit, onNavigate: (String) -> Unit) {
                     scope.launch {
                         try {
                             val url = request("scrcpyUrl").string("url")
-                            Dashboard.openUrl(url) { error = it }
+                            request("openUrl", json("url" to url))
                         } catch (failure: Exception) { error = failure.message ?: "无法打开屏幕控制" }
                     }
                 }

@@ -1235,28 +1235,6 @@
     return { ok: true, url: 'http://127.0.0.1:' + settings.settings.port + '/login?next=%2F%23enhanced' };
   });
 
-  // zashboard：内核在 /ui/ 提供面板；setup 参数让面板自动添加并连接本机控制器
-  register('dashboard', [], noValidation, async () => {
-    const detected = await detectController();
-    if (!detected.ui) return { ok: true, available: false, reason: '配置里没有 external-ui，面板未启用' };
-    const params = new URLSearchParams({ disableUpgradeCore: '1' });
-    if (remoteMode()) {
-      // 经网页管理的 /clash/ 反向代理访问控制器
-      const location = root.location;
-      const https = location.protocol === 'https:';
-      params.set('hostname', location.hostname);
-      params.set('port', location.port || (https ? '443' : '80'));
-      params.set('secondaryPath', '/clash');
-      params.set(https ? 'https' : 'http', '1');
-      return { ok: true, available: true, url: location.origin + '/clash/ui/#/setup?' + params.toString() };
-    }
-    if (detected.secret) params.set('secret', detected.secret);
-    const port = detected.address.slice(detected.address.lastIndexOf(':') + 1);
-    const host = detected.address.slice('http://'.length, detected.address.lastIndexOf(':')).replace(/^\[|\]$/g, '');
-    params.set('hostname', host);
-    params.set('port', port);
-    return { ok: true, available: true, url: detected.address + '/ui/#/setup?' + params.toString() };
-  });
 
   // 诊断信息：去掉订阅链接、密钥、UUID、公网地址等后再交给页面复制
   function redact(text) {

@@ -247,63 +247,6 @@ internal object WebUiState {
     }
 }
 
-/** 一键打开 zashboard：带 setup 参数，面板会自动添加并连接本机控制器。 */
-internal object Dashboard {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
-    var opening by mutableStateOf(false)
-    var upgrading by mutableStateOf(false)
-
-    fun openUrl(url: String, onError: (String) -> Unit) {
-        scope.launch {
-            try {
-                request("openUrl", json("url" to url))
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (failure: Exception) {
-                onError(failure.message ?: "无法打开浏览器")
-            }
-        }
-    }
-
-    /** 让内核重新下载面板（external-ui-url），完成后刷新浏览器里的面板即可。 */
-    fun upgrade(onDone: (String) -> Unit, onError: (String) -> Unit) {
-        if (upgrading) return
-        upgrading = true
-        scope.launch {
-            try {
-                request("dashboardUpgrade")
-                onDone("面板已更新，浏览器里刷新一下即可")
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (failure: Exception) {
-                onError("更新面板失败：" + (failure.message ?: "未知错误"))
-            } finally {
-                upgrading = false
-            }
-        }
-    }
-
-    fun open(onError: (String) -> Unit) {
-        if (opening) return
-        opening = true
-        scope.launch {
-            try {
-                val result = request("dashboard")
-                if (!result.boolean("available")) {
-                    onError(result.string("reason").ifEmpty { "面板未启用" } + "：在「内核配置 › 控制器与面板」里填写面板目录与下载地址")
-                } else {
-                    request("openUrl", json("url" to result.string("url")))
-                }
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (failure: Exception) {
-                onError(failure.message ?: "无法打开面板")
-            } finally {
-                opening = false
-            }
-        }
-    }
-}
 
 private val cidrPattern = Regex("^[0-9A-Fa-f:.]+/[0-9]{1,3}$")
 private val loginPattern = Regex("^[^\\s,]{1,254}$")
