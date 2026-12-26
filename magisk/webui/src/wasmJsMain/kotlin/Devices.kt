@@ -488,7 +488,7 @@ internal fun DeviceRow(
             maxLines = 1, overflow = TextOverflow.Ellipsis)
         if (detail.isNotEmpty()) Text(detail, style = COUITheme.textStyles.bodyS, color = colors.labelSecondary,
             maxLines = 2, overflow = TextOverflow.Ellipsis)
-        Text(trafficLine, style = COUITheme.textStyles.bodyS,
+        if (trafficLine.isNotEmpty()) Text(trafficLine, style = COUITheme.textStyles.bodyS,
             color = if (active) colors.primaryText else colors.labelSecondaryVariant,
             maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
@@ -561,7 +561,7 @@ fun DevicesPage(onBack: () -> Unit, onNavigate: (String) -> Unit) {
                         val on = item?.boolean("active") == true
                         val ifaces = devices.shareIfaces(type)
                         val count = devices.clients.count { it.iface in ifaces }
-                        val summary = when {
+                        val summary: String? = when {
                             devices.shareBusy == type -> if (on) "正在关闭…" else "正在开启…"
                             item == null -> if (devices.shareError.isEmpty()) "读取中…" else "状态未知"
                             on && ifaces.isEmpty() -> when (type) {
@@ -570,9 +570,8 @@ fun DevicesPage(onBack: () -> Unit, onNavigate: (String) -> Unit) {
                                 else -> "正在启动…"
                             }
                             on -> "已开启 · ${ifaces.joinToString("、")}" + (if (count > 0) " · $count 台设备" else "")
-                            type == "usb" -> "用数据线把网络共享给电脑"
-                            type == "bluetooth" -> if (item.boolean("radio", true)) "通过蓝牙把网络共享给其它设备" else "蓝牙未打开，开启共享时会自动打开蓝牙"
-                            else -> "开启系统热点"
+                            type == "bluetooth" && !item.boolean("radio", true) -> "蓝牙未打开，开启共享时会自动打开蓝牙"
+                            else -> null
                         }
                         SwitchRow(label, on, summary, enabled = item != null && devices.shareBusy.isEmpty()) { value ->
                             if (value) devices.setShare(type, true) else confirmOff = type
@@ -581,21 +580,13 @@ fun DevicesPage(onBack: () -> Unit, onNavigate: (String) -> Unit) {
                 }
                 item(key = "share-proxy") {
                     SwitchRow("共享设备走代理", TetherPolicy.enabled == true,
-                        when (TetherPolicy.enabled) {
-                            true -> "通过以上方式连入的设备经 mihomo 代理，可在下面逐台选择"
-                            false -> "已关闭：共享出去的设备全部直连"
-                            null -> "读取中…"
-                        }, enabled = TetherPolicy.loaded && !TetherPolicy.busy) { value ->
+                        if (!TetherPolicy.loaded) "读取中…" else null, enabled = TetherPolicy.loaded && !TetherPolicy.busy) { value ->
                         if (value) TetherPolicy.setEnabled(true) else confirmProxyOff = true
                     }
                 }
                 if (tetherEnabled) {
                     item(key = "share-ifaces") {
-                        ArrowRow("共享网卡", when (TetherPolicy.mode) {
-                            "all" -> "所有共享网卡上的设备都走代理"
-                            "exclude" -> "除排除的网卡外，其余共享网卡上的设备都走代理"
-                            else -> "只有经这些网卡连入的设备走代理"
-                        }, value = TetherPolicy.summary, enabled = !TetherPolicy.busy) { TetherPolicy.openInterfaces() }
+                        ArrowRow("共享网卡", value = TetherPolicy.summary, enabled = !TetherPolicy.busy) { TetherPolicy.openInterfaces() }
                     }
                     if (missingIfaces.isNotEmpty()) {
                         item(key = "share-missing") {
@@ -607,7 +598,7 @@ fun DevicesPage(onBack: () -> Unit, onNavigate: (String) -> Unit) {
                     }
                 }
                 item(key = "share-hotspot") {
-                    ArrowRow("热点名称与密码", "在「设备控制」里修改系统热点设置") { onNavigate("enhanced") }
+                    ArrowRow("热点名称与密码") { onNavigate("enhanced") }
                 }
             }
         }
@@ -621,7 +612,6 @@ fun DevicesPage(onBack: () -> Unit, onNavigate: (String) -> Unit) {
             CardListGroup {
                 item(key = "mode") {
                     DropdownRow("名单模式", listOf("黑名单", "白名单"), if (whitelist) 1 else 0,
-                        summary = if (whitelist) "只有打开开关的设备走代理，其余直接上网" else "默认都走代理，关掉开关的设备直接上网",
                         enabled = devices.editable) { devices.switchMode(it == 1) }
                 }
             }
@@ -644,7 +634,7 @@ fun DevicesPage(onBack: () -> Unit, onNavigate: (String) -> Unit) {
                 CardListGroup {
                     for (mac in listedMacs) {
                         item(key = "listed-mac:$mac") {
-                            DeviceRow(mac, "当前未连接", "把开关拨回默认即从名单移除", active = false,
+                            DeviceRow(mac, "当前未连接", "", active = false,
                                 checked = devices.proxiedMac(mac), enabled = devices.editable) { devices.toggle(mac, it) }
                         }
                     }
@@ -663,19 +653,15 @@ fun DevicesPage(onBack: () -> Unit, onNavigate: (String) -> Unit) {
         group(null, "add") {
             CardListGroup {
                 item(key = "add-manual") {
-                    ArrowRow("手动添加", if (devices.ipSupported) "按 MAC 地址或 IP / 网段添加" else "按 MAC 地址添加还没连上的设备",
-                        enabled = devices.editable) { adding = true }
+                    ArrowRow("手动添加", enabled = devices.editable) { adding = true }
                 }
                 item(key = "add-advanced") {
-                    ArrowRow("共享高级设置", "接管方式、共享设备的 DNS 等") { onNavigate("network") }
+                    ArrowRow("共享高级设置") { onNavigate("network") }
                 }
             }
         }
-        item(key = "note") {
-            Caption("名单在内核的 eBPF 程序里按设备的 MAC 或来源 IP 判断（任一命中即算）：不走代理的设备连接直接放行，DNS 也不经过 mihomo，" +
-                "所以只能统计走代理设备的速率与流量。拨动开关后自动保存并热重载内核，共享设备已有的连接会断开重连一次。" +
-                "按 MAC 最可靠；部分手机连热点时使用随机 MAC，请在该设备上对本热点关闭随机 MAC。" +
-                (if (devices.trafficUnsupported) "当前内核不支持按设备统计流量，更新内核后显示每台设备的速率与流量。" else ""))
+        if (devices.trafficUnsupported) item(key = "note") {
+            Caption("当前内核不支持按设备统计流量，更新内核后显示每台设备的速率与流量。")
         }
     }
     TetherPolicy.Sheet()

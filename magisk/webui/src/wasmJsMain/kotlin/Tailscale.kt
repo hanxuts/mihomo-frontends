@@ -357,7 +357,6 @@ fun TailscalePage(onBack: () -> Unit) {
             item(key = "empty") {
                 Column {
                     EmptyState(COUIIcons.Link, "还没有 Tailscale 出站")
-                    Caption("Tailscale 能把你的手机、电脑、家里的设备连成一个私有网络，在外面也能互相访问。添加后用浏览器登录账号即可，不需要填写 auth key。")
                     ButtonRow { ActionButton("添加 Tailscale", primary = true, enabled = state.busy.isEmpty()) { adding = true } }
                 }
             }
@@ -373,8 +372,7 @@ fun TailscalePage(onBack: () -> Unit) {
                     if (entry.login.isNotEmpty()) {
                         val liveIdentity = entry.kernel && entry.state != "NotStarted"
                         item {
-                            InfoRow(if (liveIdentity) "设备所属账号" else "已保存的登录账号", entry.login,
-                                summary = if (liveIdentity) "来自内核上报的本机节点所属用户，不是当前浏览器账号" else "来自本机状态文件的当前登录资料；连接后以内核返回为准")
+                            InfoRow(if (liveIdentity) "设备所属账号" else "已保存的登录账号", entry.login)
                         }
                     }
                     if (entry.tailnet.isNotEmpty()) item { InfoRow("Tailnet", entry.tailnet) }
@@ -382,11 +380,10 @@ fun TailscalePage(onBack: () -> Unit) {
                     else if (entry.magicDns.isNotEmpty()) item { InfoRow("MagicDNS", entry.magicDns) }
                     if (entry.ips.isNotEmpty()) item { InfoRow("Tailnet 地址", entry.ips.joinToString("\n")) }
                     item {
-                        ArrowRow("设置", "设备名、登录密钥、共享的网段与出口节点", value = hostname, enabled = state.busy.isEmpty()) { editing = entry }
+                        ArrowRow("设置", value = hostname, enabled = state.busy.isEmpty()) { editing = entry }
                     }
                     item {
-                        ArrowRow("端口转发", "让 Tailnet 里的设备访问本机上的网页服务",
-                            value = if (entry.serve.isEmpty()) "未设置" else "${entry.serve.size} 个", enabled = state.busy.isEmpty()) { serving = entry }
+                        ArrowRow("端口转发", value = if (entry.serve.isEmpty()) "未设置" else "${entry.serve.size} 个", enabled = state.busy.isEmpty()) { serving = entry }
                     }
                 }
                 if (entry.stateDir.isEmpty() && !entry.kernel) Caption("登录信息没有保存在模块数据目录里，这里无法显示是否已登录", Tone.warning)
@@ -403,9 +400,6 @@ fun TailscalePage(onBack: () -> Unit) {
                     ActionButton("删除", enabled = idle) { removing = entry }
                 }
             }
-        }
-        item(key = "note") {
-            Caption("访问 Tailscale 里其它设备（100.x.x.x 地址）的流量会自动走 Tailscale。登录状态会保存下来，重启后不用重新登录。设备所属账号由注册信息决定，使用他人提供的 auth key 或已有登录状态时可能显示该账号；更换浏览器账号或修改 auth key 不会自动切换设备身份。")
         }
     }
     AddSheet(adding, onDismiss = { adding = false })
@@ -481,7 +475,6 @@ private fun ServeSheet(entry: TailscaleEntry?, onDismiss: () -> Unit) {
                 Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Caption("Tailnet 里的设备打开 http://$host:端口/ 时，转到本机的网页服务。只支持 HTTP；目标填 http://IP:端口（如 http://127.0.0.1:8080）或 unix:套接字路径。")
                 if (entry?.webui == true) Caption("80 端口已用于网页管理。")
                 if (list.isNotEmpty()) {
                     Card(colors = CardDefaults.defaultColors(color = COUITheme.colorScheme.container4)) {
@@ -580,7 +573,6 @@ private fun EditSheet(entry: TailscaleEntry?, onDismiss: () -> Unit) {
                         }
                     }
                 }
-                Caption("已登录时修改 auth key 不会切换账号；要换账号请先退出登录。")
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 ActionButton("取消", onClick = onDismiss)

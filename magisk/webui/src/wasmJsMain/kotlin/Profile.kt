@@ -46,13 +46,13 @@ import io.github.suqi8.coui.kmp.layout.DialogButtonBar
 import io.github.suqi8.coui.kmp.layout.DialogButtonBarAction
 import io.github.suqi8.coui.kmp.theme.COUITheme
 
-/** 内核配置主页的目录：子页 id、标题、说明。按「流量怎么走」的顺序排列。 */
+/** 内核配置主页的目录：子页 id、标题。按「流量怎么走」的顺序排列。 */
 private val PROFILE_LISTS = listOf(
-    Triple("rules", "分流规则", "按域名、IP、应用等条件决定流量走哪个策略组"),
-    Triple("groups", "策略组", "手动选择、Smart 智能择优、自动测速等出站分组"),
-    Triple("providers", "订阅", "机场提供的订阅链接，节点自动更新"),
-    Triple("nodes", "单个节点", "粘贴分享链接或手动填写的节点"),
-    Triple("ruleProviders", "规则集", "规则里引用的在线域名、IP 列表"),
+    "rules" to "分流规则",
+    "groups" to "策略组",
+    "providers" to "订阅",
+    "nodes" to "单个节点",
+    "ruleProviders" to "规则集",
 )
 
 internal data class ConfigField(
@@ -346,7 +346,6 @@ fun ProfilePage(onBack: () -> Unit) {
                 "rules" -> { rulesContent(ruleQuery, { ruleQuery = it }, { ruleSorting = true }) { ruleTarget = it }; return@Page }
                 "providers" -> {
                     group(null, "providers") {
-                        Caption("机场提供的订阅链接，节点会定期自动更新。策略组通过「订阅」选项引用它们。")
                         CardListGroup {
                             for (provider in state.providers) {
                                 val url = provider.fields.firstOrNull { it.id == "url" }?.let { fieldText(it.value) }.orEmpty()
@@ -355,7 +354,7 @@ fun ProfilePage(onBack: () -> Unit) {
                                 }
                             }
                             item(key = "add") {
-                                ArrowRow("添加订阅", "填入机场提供的订阅链接", startIcon = COUIIcons.Add) { sheetItem = "provider" to null }
+                                ArrowRow("添加订阅", startIcon = COUIIcons.Add) { sheetItem = "provider" to null }
                             }
                         }
                     }
@@ -365,7 +364,6 @@ fun ProfilePage(onBack: () -> Unit) {
                 "groups" -> { group(null, "groups") { GroupRows(onOpen = { groupTarget = GroupTarget(it) }) }; return@Page }
                 "ruleProviders" -> {
                     group(null, "ruleProviders") {
-                        Caption("从网上引用的一组域名或 IP，在规则里用「RULE-SET」类型引用，会定期自动更新。")
                         CardListGroup {
                             for (ruleSet in state.ruleProviders) {
                                 val behavior = ruleSet.fields.firstOrNull { it.id == "behavior" }
@@ -374,7 +372,7 @@ fun ProfilePage(onBack: () -> Unit) {
                                 }
                             }
                             item(key = "add") {
-                                ArrowRow("添加规则集", "从网上引用一组域名或 IP 规则", startIcon = COUIIcons.Add) { sheetItem = "ruleProvider" to null }
+                                ArrowRow("添加规则集", startIcon = COUIIcons.Add) { sheetItem = "ruleProvider" to null }
                             }
                         }
                     }
@@ -396,7 +394,6 @@ fun ProfilePage(onBack: () -> Unit) {
                 if (summary.boolean("tun")) banner("配置里开启了 TUN，会和透明代理冲突，建议在向导里执行本机优化关闭它。", BannerKind.Error, "tun")
             }
             group("代理与分流", "lists") {
-                Caption("流量的去向：规则决定走哪个策略组，策略组从订阅和单个节点里挑出实际使用的节点。")
                 val nodes = state.nodes.list.count { it.type != "dns" }
                 val counts = mapOf(
                     "providers" to "${state.providers.size} 个",
@@ -406,8 +403,8 @@ fun ProfilePage(onBack: () -> Unit) {
                     "ruleProviders" to "${state.ruleProviders.size} 个",
                 )
                 CardListGroup {
-                    for ((id, title, summary) in PROFILE_LISTS) {
-                        item(key = id) { ArrowRow(title, summary, value = counts[id]) { opened = id } }
+                    for ((id, title) in PROFILE_LISTS) {
+                        item(key = id) { ArrowRow(title, value = counts[id]) { opened = id } }
                     }
                 }
             }
@@ -424,7 +421,6 @@ fun ProfilePage(onBack: () -> Unit) {
                     }
                 }
             }
-            item(key = "hint") { Caption("改动会先暂存，点底部「保存」后才写入配置。") }
         }
     }
     FieldEditor(editing, onDismiss = { editing = null }) { field, value -> state.set(field, value); editing = null }

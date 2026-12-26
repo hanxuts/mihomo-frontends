@@ -759,7 +759,6 @@ private fun ConnectivityCard() {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("出口 IP", style = COUITheme.textStyles.bodyXL, color = COUITheme.colorScheme.labelPrimary)
-                Text("由模块所在设备查询 ipip.net 与 ipwho.is", style = COUITheme.textStyles.bodyS, color = Tone.muted)
             }
             Switch(checked = home.ipEnabled, onCheckedChange = { home.toggleIp(it) })
         }
@@ -824,7 +823,7 @@ private fun EbpfCard() {
                         style = COUITheme.textStyles.bodyS, color = Tone.muted)
                     val inspectionError = report?.string("error").orEmpty()
                     if (inspectionError.isNotEmpty()) Text("诊断未完成：$inspectionError", style = COUITheme.textStyles.bodyS, color = Tone.warning)
-                } else Text("日常概览不扫描流量表；详细占用请手动诊断。", style = COUITheme.textStyles.bodyS, color = Tone.muted)
+                }
                 KeyValue("后台清理", if (failures > 0) "$failures 次失败" else "正常", if (failures > 0) Tone.danger else Tone.success)
                 val error = home.ebpfDetailsError.ifEmpty { detail?.string("resource_error").orEmpty() }
                 if (error.isNotEmpty()) Text(error, style = COUITheme.textStyles.bodyS, color = Tone.danger, modifier = Modifier.padding(top = 4.dp))

@@ -295,7 +295,7 @@ fun WebUiPage(onBack: () -> Unit, onNavigate: (String) -> Unit) {
         group("服务", "main") {
             CardListGroup {
                 item {
-                    SwitchRow("启用网页管理", current.enabled, "在电脑或其它手机的浏览器里管理模块，功能与这里相同", enabled = idle) {
+                    SwitchRow("启用网页管理", current.enabled, enabled = idle) {
                         if (!it && state.remote) confirmDisable = true else state.setEnabled(it)
                     }
                 }
@@ -331,7 +331,7 @@ fun WebUiPage(onBack: () -> Unit, onNavigate: (String) -> Unit) {
                     }
                 }
                 item {
-                    ArrowRow("登录有效期", "超过后需要重新输入密码", value = "${current.sessionHours} 小时", enabled = quiet) { editHours = true }
+                    ArrowRow("登录有效期", value = "${current.sessionHours} 小时", enabled = quiet) { editHours = true }
                 }
             }
         }
@@ -355,14 +355,14 @@ fun WebUiPage(onBack: () -> Unit, onNavigate: (String) -> Unit) {
                 }
                 CardListGroup {
                     item {
-                        ArrowRow("操作密码", if (current.operationPassword) "仅用于其它设备的浏览器，解锁后 15 分钟失效；管理器里不需要" else "其它设备未设置时使用已验证的主 WebUI 会话；管理器里不需要",
-                            value = if (current.operationPassword) "独立密码" else "使用主密码", enabled = quiet && state.sessionLoaded && !state.remote) { editOperationPassword = true }
+                        ArrowRow("操作密码", value = if (current.operationPassword) "独立密码" else "使用主密码",
+                            enabled = quiet && state.sessionLoaded && !state.remote) { editOperationPassword = true }
                     }
                     if (current.operationPassword) item {
-                        ArrowRow("清除操作密码", "仍然必须通过主 WebUI 密码登录", enabled = quiet && state.sessionLoaded && !state.remote) { clearOperationPassword = true }
+                        ArrowRow("清除操作密码", enabled = quiet && state.sessionLoaded && !state.remote) { clearOperationPassword = true }
                     }
                     item {
-                        ArrowRow("打开设备控制", "查看设备信息、短信与终端") { onNavigate("enhanced") }
+                        ArrowRow("打开设备控制") { onNavigate("enhanced") }
                     }
                 }
             }
@@ -370,12 +370,12 @@ fun WebUiPage(onBack: () -> Unit, onNavigate: (String) -> Unit) {
         group("局域网", "lan") {
             CardListGroup {
                 item {
-                    SwitchRow("允许局域网访问", current.lan, "关闭时只监听本机 127.0.0.1", enabled = idle) {
+                    SwitchRow("允许局域网访问", current.lan, enabled = idle) {
                         state.set("lan", JsonPrimitive(it), if (it) "已允许局域网访问" else "已关闭局域网访问")
                     }
                 }
                 if (current.lan) item {
-                    ArrowRow("允许的网段", "来源地址不在这些网段内时拒绝访问",
+                    ArrowRow("允许的网段",
                         value = if (current.allowCidrs.isEmpty()) "所有私网地址" else current.allowCidrs.joinToString("、"), enabled = quiet) { editCidrs = true }
                 }
             }
@@ -421,7 +421,7 @@ fun WebUiPage(onBack: () -> Unit, onNavigate: (String) -> Unit) {
                         }
                     }
                     item {
-                        ArrowRow("允许的账号", "只允许这些 Tailscale 登录名访问",
+                        ArrowRow("允许的账号",
                             value = if (current.tailscaleUsers.isEmpty()) "Tailnet 里的所有账号" else current.tailscaleUsers.joinToString("、"),
                             enabled = tailscaleIdle) { editUsers = true }
                     }

@@ -591,7 +591,7 @@ fun SettingsPage(onNavigate: (String) -> Unit) {
             group("启动") {
                 CardListGroup {
                     item {
-                        SwitchRow("开机自启", draft.autostart, "开机后按 Wi-Fi 条件自动运行", enabled = state.editable) { value ->
+                        SwitchRow("开机自启", draft.autostart, enabled = state.editable) { value ->
                             state.edit { it.copy(autostart = value) }
                         }
                     }
@@ -601,8 +601,7 @@ fun SettingsPage(onNavigate: (String) -> Unit) {
                 val count = draft.packages.settingsPackages().size
                 CardListGroup {
                     item {
-                        ArrowRow("不走代理的应用", if (count == 0) "全部应用走代理" else "银行、游戏等可在这里排除",
-                            value = if (count == 0) "无" else "$count 个", enabled = state.editable) { state.openPicker() }
+                        ArrowRow("不走代理的应用", value = if (count == 0) "无" else "$count 个", enabled = state.editable) { state.openPicker() }
                     }
                 }
             }
@@ -632,49 +631,49 @@ fun SettingsPage(onNavigate: (String) -> Unit) {
         group("设备与网络", "devices-network") {
             CardListGroup {
                 item(key = "devices") {
-                    ArrowRow("设备", "共享设备、热点与 Wi-Fi", startIcon = COUIIcons.SearchDevice) { onNavigate("devices") }
+                    ArrowRow("设备", startIcon = COUIIcons.SearchDevice) { onNavigate("devices") }
                 }
                 item(key = "tailscale") {
-                    ArrowRow("Tailscale", "在外网安全访问本机与家里的设备", startIcon = COUIIcons.Share) { onNavigate("tailscale") }
+                    ArrowRow("Tailscale", startIcon = COUIIcons.Share) { onNavigate("tailscale") }
                 }
                 item(key = "network") {
-                    ArrowRow("共享高级设置", "共享方式、共享设备的 DNS 等", startIcon = COUIIcons.Tune) { onNavigate("network") }
+                    ArrowRow("共享高级设置", startIcon = COUIIcons.Tune) { onNavigate("network") }
                 }
             }
         }
         group("配置与内核", "config-core") {
             CardListGroup {
                 item(key = "profile") {
-                    ArrowRow("内核配置", "订阅、分流规则、DNS 与透明代理参数", startIcon = COUIIcons.Settings) { onNavigate("profile") }
+                    ArrowRow("内核配置", startIcon = COUIIcons.Settings) { onNavigate("profile") }
                 }
                 item(key = "updates") {
-                    ArrowRow("更新", "模块、内核、面板、GEO 数据、订阅与规则集", startIcon = COUIIcons.Update) { onNavigate("updates") }
+                    ArrowRow("更新", startIcon = COUIIcons.Update) { onNavigate("updates") }
                 }
                 item(key = "substore") {
-                    ArrowRow("Sub-Store", "合并、筛选多个机场订阅后交给内核", startIcon = COUIIcons.Store) { onNavigate("substore") }
+                    ArrowRow("Sub-Store", startIcon = COUIIcons.Store) { onNavigate("substore") }
                 }
                 item(key = "config") {
-                    ArrowRow("配置文件与备份", "查看、导入与恢复配置", startIcon = COUIIcons.Folder) { onNavigate("config") }
+                    ArrowRow("配置文件与备份", startIcon = COUIIcons.Folder) { onNavigate("config") }
                 }
             }
         }
         group("远程与增强", "remote") {
             CardListGroup {
                 item(key = "webui") {
-                    ArrowRow("网页管理", "在其它设备的浏览器里管理本模块", startIcon = COUIIcons.Link) { onNavigate("webui") }
+                    ArrowRow("网页管理", startIcon = COUIIcons.Link) { onNavigate("webui") }
                 }
                 item(key = "enhanced") {
-                    ArrowRow("设备控制", "增强功能：短信、电量、热点、终端与屏幕", startIcon = COUIIcons.Phone) { onNavigate("enhanced") }
+                    ArrowRow("设备控制", startIcon = COUIIcons.Phone) { onNavigate("enhanced") }
                 }
             }
         }
         group("诊断与维护", "maintenance") {
             CardListGroup {
                 item(key = "logs") {
-                    ArrowRow("日志", "排查连不上、规则不生效等问题", startIcon = COUIIcons.Notes) { onNavigate("logs") }
+                    ArrowRow("日志", startIcon = COUIIcons.Notes) { onNavigate("logs") }
                 }
                 item(key = "setup") {
-                    ArrowRow("重新运行向导", "重新检测本机网络并生成配置", startIcon = COUIIcons.Reset) { onNavigate("setup") }
+                    ArrowRow("重新运行向导", startIcon = COUIIcons.Reset) { onNavigate("setup") }
                 }
             }
         }
@@ -710,10 +709,10 @@ private fun SettingsInterfaceSheet(state: SettingsState, host: String) {
             val names = (selected + known.map { it.name } + settingsDefaultInterfaces).distinct()
             val effective = draft?.effective?.takeIf { it.isNotEmpty() && state.saved?.tetherMode == "all" }
             if (mode == "all") {
-                Text("热点、USB、蓝牙等所有共享网卡上连入的设备都走代理，之后新出现的共享网卡也会自动接管。" +
-                    (effective?.let { "\n当前接管：${it.replace(",", "、")}" } ?: ""),
-                    style = COUITheme.textStyles.bodyS, color = Tone.muted)
-            } else // 网卡多时列表在弹窗内滚动，底部说明保持可见
+                effective?.let {
+                    Text("当前接管：${it.replace(",", "、")}", style = COUITheme.textStyles.bodyS, color = Tone.muted)
+                }
+            } else // 网卡多时列表在弹窗内滚动
             Card(
                 Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(rememberScrollState()),
                 colors = CardDefaults.defaultColors(color = COUITheme.colorScheme.container4),
@@ -733,9 +732,6 @@ private fun SettingsInterfaceSheet(state: SettingsState, host: String) {
                     }
                 }
             }
-            if (mode != "all") Text(if (mode == "exclude") "勾选的网卡上连入的设备直接上网，其余共享网卡（包括之后新出现的）都走代理。"
-                else "只有经由勾选网卡连入的设备流量会被代理。", style = COUITheme.textStyles.bodyS, color = Tone.muted,
-                modifier = Modifier.padding(top = 12.dp))
         }
     }
 }
@@ -762,7 +758,7 @@ private fun SettingsSsidSheet(state: SettingsState, onAdd: () -> Unit) {
                         }
                     }
                     if (ssids.none { it.isNotEmpty() }) item(key = "empty") {
-                        BasicComponent(title = "尚未添加", summary = "添加后才会按条件暂停或运行")
+                        BasicComponent(title = "尚未添加")
                     }
                 }
             }

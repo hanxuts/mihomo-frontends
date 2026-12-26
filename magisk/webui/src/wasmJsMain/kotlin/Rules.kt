@@ -185,17 +185,16 @@ internal fun LazyListScope.rulesContent(query: String, onQuery: (String) -> Unit
         return
     }
     group(null, "rules-head") {
-        Caption("从上往下逐条匹配，命中第一条就按它的策略走，所以越具体的规则应排得越靠前；最后一条 MATCH 兜底其余所有流量。")
         Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
             InputField("搜索规则（类型、内容或策略）", query, search = true) { onQuery(it) }
         }
         CardListGroup {
             item(key = "add-rule") {
-                ArrowRow("新增规则", "按域名、IP、应用等条件指定走哪个策略", startIcon = COUIIcons.Add,
+                ArrowRow("新增规则", startIcon = COUIIcons.Add,
                     enabled = state.busy.isEmpty()) { onEdit(RuleTarget(null)) }
             }
             if (state.ruleRows.size > 1) item(key = "sort-rules") {
-                ArrowRow("调整顺序", "按住拖动，直接调整规则的先后", startIcon = COUIIcons.Sort,
+                ArrowRow("调整顺序", startIcon = COUIIcons.Sort,
                     enabled = state.busy.isEmpty()) { onSort() }
             }
         }
@@ -278,8 +277,7 @@ internal fun RuleOrderSheet(show: Boolean, onDismiss: () -> Unit) {
     }
 
     Sheet(show = show, title = "调整规则顺序", onDismissRequest = onDismiss) {
-        Caption("按住右侧把手上下拖动。越靠前越先匹配；MATCH 兜底规则一般放在最后。")
-        LazyColumn(state = list, modifier = Modifier.fillMaxWidth().heightIn(max = 560.dp).padding(top = 8.dp)) {
+        LazyColumn(state = list, modifier = Modifier.fillMaxWidth().heightIn(max = 560.dp).padding(top = 12.dp)) {
             itemsIndexed(order, key = { _, item -> item.index }) { pos, item ->
                 val active = dragging == item.index
                 val rule = remember(item.value.v) { parseRule(item.value.v) }

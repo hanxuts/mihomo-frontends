@@ -352,11 +352,11 @@ fun ConfigPage(onBack: () -> Unit, onNavigate: (String) -> Unit) {
                     item(key = "lines") { InfoRow("行数", state.content.count { it == '\n' }.toString()) }
                     if (state.dirty) item(key = "status") { InfoRow("状态", "有未保存修改", valueColor = Tone.warning) }
                     item(key = "edit") {
-                        ArrowRow("编辑原文", "适合熟悉 YAML 的用户", enabled = state.loaded && toolsIdle) { onNavigate("config-edit") }
+                        ArrowRow("编辑原文", enabled = state.loaded && toolsIdle) { onNavigate("config-edit") }
                     }
-                    item(key = "fields") { ArrowRow("按字段编辑", "DNS、eBPF、订阅等常用项") { onNavigate("profile") } }
+                    item(key = "fields") { ArrowRow("按字段编辑") { onNavigate("profile") } }
                     item(key = "backups") {
-                        ArrowRow("备份", "每次保存前自动备份，保留最近 10 份", startIcon = COUIIcons.Backup) { onNavigate("backups") }
+                        ArrowRow("备份", startIcon = COUIIcons.Backup) { onNavigate("backups") }
                     }
                 }
             }
@@ -668,7 +668,7 @@ fun LogsPage(onBack: () -> Unit) {
                 (query.isBlank() || entry.message.contains(query.trim(), ignoreCase = true))
         }
     }
-    Page(title = "日志", subtitle = "最近 300 行，最新的在上", fullWidth = true, navigationIcon = { BackIcon(onBack) }, actions = {
+    Page(title = "日志", fullWidth = true, navigationIcon = { BackIcon(onBack) }, actions = {
         BarAction(COUIIcons.Report, "诊断信息", enabled = toolsIdle) { state.collect() }
         BarAction(COUIIcons.Refresh, "刷新", enabled = toolsIdle) { state.refresh() }
     }) {
@@ -690,8 +690,6 @@ fun LogsPage(onBack: () -> Unit) {
     val report = state.diagnostics
     Sheet(show = report != null, title = "诊断信息", onDismissRequest = { state.diagnostics = null }) {
         Column(Modifier.fillMaxWidth().padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("包含设备、Root、模块与内核版本、网络状态和最近日志。订阅链接、密钥、UUID 与公网地址已隐去，反馈问题时整段粘贴即可。",
-                style = COUITheme.textStyles.bodyS, color = Tone.muted)
             androidx.compose.foundation.text.selection.SelectionContainer {
                 Text(report.orEmpty(), style = COUITheme.textStyles.bodyS, fontSize = 11.sp, lineHeight = 15.sp,
                     fontFamily = FontFamily.Monospace, color = COUITheme.colorScheme.labelPrimary,
@@ -778,7 +776,6 @@ fun ModuleUpdatePage(onBack: () -> Unit) {
                         valueColor = if (latest.boolean("update_available")) Tone.warning else Tone.success)
                 }
             }
-            Caption("升级后立即生效，不用重启手机；代理不会中断")
         }
         item(key = "actions") {
             ButtonRow {

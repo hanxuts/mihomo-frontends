@@ -125,7 +125,6 @@ internal fun NodeRows(onOpen: (NodeEntry?) -> Unit, onPaste: () -> Unit) {
         Caption(view.unsupported, Tone.warning)
         return
     }
-    Caption("直接写在配置里的节点，不随订阅更新。适合自建服务器或机场单独给的链接。")
     CardListGroup {
         for (node in view.list) {
             val summary = if (node.lock.isNotEmpty()) "${nodeSummary(node)} · ${node.lock}" else "${nodeSummary(node)} · ${nodeGroupsText(node, view.groups)}"
@@ -138,7 +137,7 @@ internal fun NodeRows(onOpen: (NodeEntry?) -> Unit, onPaste: () -> Unit) {
                 enabled = state.busy.isEmpty()) { onPaste() }
         }
         item(key = "manual") {
-            ArrowRow("手动添加节点", "按表单逐项填写服务器信息", startIcon = COUIIcons.Add,
+            ArrowRow("手动添加节点", startIcon = COUIIcons.Add,
                 enabled = state.busy.isEmpty()) { onOpen(null) }
         }
     }
@@ -305,7 +304,7 @@ internal fun NodeSheet(target: NodeTarget?, onDismiss: () -> Unit) {
                 if (adv.isNotEmpty()) SheetCard {
                     CardListGroup {
                         item(key = "advanced") {
-                            SwitchRow("高级选项", advanced, "TLS 指纹、UDP、前置代理等，一般保持默认") { advanced = it }
+                            SwitchRow("高级选项", advanced) { advanced = it }
                         }
                     }
                     if (advanced) NodeFieldRows(adv, values, state.nodes.policies, self) { key, value ->

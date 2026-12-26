@@ -430,9 +430,6 @@ private fun SetupProgress(step: Int, total: Int) {
 private fun androidx.compose.foundation.lazy.LazyListScope.setupHost() {
     val state = SetupState
     val host = state.host
-    item(key = "intro") {
-        Caption("mihomo 通过 eBPF 透明代理接管本机与共享设备的流量。向导会检测本机环境、导入你的配置，并自动调整为适合手机的设置。")
-    }
     if (host != null) {
         group("本机", "host") {
             CardListGroup {
@@ -470,7 +467,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.setupHost() {
                 }, valueColor = if (state.coreInstalled) Tone.success else Tone.warning)
             }
             if (!state.coreInstalled) item(key = "mirror") {
-                SwitchRow("使用下载镜像", state.useMirror, "通过 ghfast.top 加速 GitHub 下载", enabled = state.busy.isEmpty()) { state.useMirror = it }
+                SwitchRow("使用下载镜像", state.useMirror, enabled = state.busy.isEmpty()) { state.useMirror = it }
             }
         }
         if (state.downloading) {
@@ -538,11 +535,6 @@ private fun androidx.compose.foundation.lazy.LazyListScope.setupSource() {
                 }
             }
         }
-    }
-    item(key = "hint") {
-        Caption(if (state.source == SetupSource.Template)
-            "模板内容：按地区自动选择的 Smart 策略组、国内直连与国外代理分流、广告拦截与 zashboard 面板；与手机运行相关的调整会在下一步列出，可逐项取消。"
-        else "导入后会保留你的节点、策略组与规则，只调整与手机运行相关的设置；每一项都会在下一步列出，可逐项取消。")
     }
 }
 
@@ -619,16 +611,13 @@ private fun androidx.compose.foundation.lazy.LazyListScope.setupPreferences() {
     group("运行", "run") {
         CardListGroup {
             item(key = "autostart") {
-                SwitchRow("开机自启", state.autostart, "开机后自动启动代理") { state.autostart = it }
+                SwitchRow("开机自启", state.autostart) { state.autostart = it }
             }
             item(key = "tethering") {
-                SwitchRow("共享代理", state.tethering, "热点、USB、蓝牙共享的设备也走代理") { state.tethering = it }
+                SwitchRow("共享代理", state.tethering) { state.tethering = it }
             }
             item(key = "start-now") { SwitchRow("完成后立即启动", state.startNow) { state.startNow = it } }
         }
-    }
-    item(key = "later") {
-        Caption("不走代理的应用、Wi-Fi 条件、DNS 与 eBPF 细节可在完成后到「设置」中调整。")
     }
 }
 

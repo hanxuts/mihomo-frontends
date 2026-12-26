@@ -109,14 +109,13 @@ fun EnhancedPage(onBack: () -> Unit, onNavigate: (String) -> Unit) {
         if (!current.boolean("enabled")) {
             group("尚未启用", "disabled") {
                 if (current.boolean("can_configure")) {
-                    Caption("开启后在这里直接使用，无需密码，也不需要开启网页管理。")
                     ButtonRow { ActionButton("开启增强功能", primary = true, enabled = idle) { confirmEnable = true } }
                 } else {
                     Caption("请在手机上的模块管理器里开启增强功能。")
                 }
                 CardListGroup {
                     item {
-                        ArrowRow("网页管理设置", "其它设备的浏览器使用增强功能需要开启网页管理并设置密码") { onNavigate("webui") }
+                        ArrowRow("网页管理设置") { onNavigate("webui") }
                     }
                 }
             }
@@ -131,7 +130,6 @@ fun EnhancedPage(onBack: () -> Unit, onNavigate: (String) -> Unit) {
         }
         if (!unlocked) {
             group("解锁设备控制", "unlock") {
-                Caption("输入独立操作密码，解锁有效期 15 分钟。")
                 Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
                     PasswordField("操作密码", password) { password = it }
                 }
@@ -146,7 +144,6 @@ fun EnhancedPage(onBack: () -> Unit, onNavigate: (String) -> Unit) {
             return@Page
         }
         group(null, "access") {
-            Caption("信息仅在点击时读取，不在后台轮询。离开页面后清除短信和终端显示内容。")
             // 管理器里不需要操作密码，也就不需要锁定
             if (current.boolean("has_password") && !current.boolean("can_configure")) ButtonRow {
                 ActionButton("立即锁定", enabled = idle) {
@@ -167,7 +164,6 @@ fun EnhancedPage(onBack: () -> Unit, onNavigate: (String) -> Unit) {
             ButtonRow { ActionButton("读取电量", enabled = idle) { operate("battery", "读取电量…") { battery = it } } }
         }
         group("最近短信", "sms") {
-            Caption("仅按需读取最近 20 条，不发送或修改短信。短信可能含验证码，请妥善保管操作密码。")
             ButtonRow {
                 ActionButton("读取最近短信", enabled = idle) { operate("sms", "读取短信…", json("limit" to 20)) { messages = it.objects("messages") } }
                 if (shownMessages != null) ActionButton("清除显示") { messages = null }
@@ -221,10 +217,9 @@ fun EnhancedPage(onBack: () -> Unit, onNavigate: (String) -> Unit) {
                     }
                 }
             }
-            Caption("读取和修改的是系统热点设置（与系统设置里一致），ROM 不支持时会明确报错。开关热点可能断开当前连接；共享流量策略在「共享与数据面」设置。")
             CardListGroup {
                 item {
-                    ArrowRow("修改热点设置", "名称、密码、加密方式、频段；写入系统", enabled = idle && config != null) { configureHotspot = true }
+                    ArrowRow("修改热点设置", enabled = idle && config != null) { configureHotspot = true }
                 }
             }
             ButtonRow {
@@ -258,12 +253,12 @@ fun EnhancedPage(onBack: () -> Unit, onNavigate: (String) -> Unit) {
             val service = current["screen_service"] as? JsonObject
             CardListGroup {
                 item {
-                    SwitchRow("允许屏幕控制入口", current.boolean("scrcpy"), "页面与实时连接均经 WebUI 转发；关闭后断开正在使用的连接", enabled = idle) {
+                    SwitchRow("允许屏幕控制入口", current.boolean("scrcpy"), "关闭后断开正在使用的连接", enabled = idle) {
                         operate("scrcpy-set", "保存屏幕入口…", json("enabled" to it))
                     }
                 }
                 item {
-                    SwitchRow("使用内置屏幕服务", builtin, "随模块安装，无需 Node、ADB 或另装 ws-scrcpy；更改后停止当前屏幕会话", enabled = idle) {
+                    SwitchRow("使用内置屏幕服务", builtin, "更改后停止当前屏幕会话", enabled = idle) {
                         operate("scrcpy-set", "切换屏幕服务…", json("mode" to if (it) "builtin" else "external"))
                     }
                 }
@@ -279,14 +274,12 @@ fun EnhancedPage(onBack: () -> Unit, onNavigate: (String) -> Unit) {
                         ArrowRow("画质与资源限制", "修改后重新连接生效", value = "${current.string("scrcpy_max_size", "1280")} / ${current.string("scrcpy_fps", "24")} fps", enabled = idle) { editScrcpyQuality = true }
                     }
                 }
-                Caption("打开后点击「开始连接」才启动录屏；隐藏、关闭页面或退出登录后停止。一次只允许一个会话，最长 15 分钟，无音频，不常驻、不自动重启。")
             } else {
                 CardListGroup {
                     item {
                         ArrowRow("本机服务端口", "外部服务只应监听 127.0.0.1", value = current.string("scrcpy_port", "8080"), enabled = idle) { editScrcpyPort = true }
                     }
                 }
-                Caption("兼容已有 ws-scrcpy：设置 WS_SCRCPY_PATHNAME=/enhanced/scrcpy/。外部模式仅管理代理入口，不接管其他服务进程。")
             }
             if (current.boolean("scrcpy")) ButtonRow {
                 ActionButton("打开屏幕控制", primary = true, enabled = idle) {
@@ -415,7 +408,7 @@ private fun HotspotDialog(show: Boolean, current: JsonObject?, onDismiss: () -> 
             val bandOptions = (if (band == 0) listOf("保持不变（${hotspotBandName(initialBand)}）") else emptyList()) + listOf("2.4 GHz", "5 GHz", "2.4 + 5 GHz")
             val bandValues = (if (band == 0) listOf(0) else emptyList()) + bands
             DropdownRow("频段", bandOptions, bandValues.indexOf(band).coerceAtLeast(0)) { band = bandValues[it] }
-            SwitchRow("隐藏网络", hidden, "不广播名称，需手动输入才能连接") { hidden = it }
+            SwitchRow("隐藏网络", hidden) { hidden = it }
             if (error.isNotEmpty()) Text(error, style = COUITheme.textStyles.bodyS, color = Tone.danger)
         }
     }) {

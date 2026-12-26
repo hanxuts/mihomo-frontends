@@ -105,7 +105,6 @@ internal fun GroupRows(onOpen: (GroupEntry?) -> Unit) {
         Caption(view.unsupported, Tone.warning)
         return
     }
-    Caption("规则把流量交给策略组，策略组再从成员里挑出实际使用的节点。排在前面的组在面板里也排在前面。")
     CardListGroup {
         for (group in view.list) {
             val usage = groupUsage(group)
@@ -118,7 +117,7 @@ internal fun GroupRows(onOpen: (GroupEntry?) -> Unit) {
             }
         }
         item(key = "add") {
-            ArrowRow("新增策略组", "例如按地区自动选择，或给某类网站单独选出口", startIcon = COUIIcons.Add,
+            ArrowRow("新增策略组", startIcon = COUIIcons.Add,
                 enabled = state.busy.isEmpty() && view.fields.isNotEmpty()) { onOpen(null) }
         }
     }
@@ -278,7 +277,7 @@ internal fun GroupSheet(target: GroupTarget?, onDismiss: () -> Unit) {
                 if (adv.isNotEmpty()) SheetCard {
                     CardListGroup {
                         item(key = "advanced") {
-                            SwitchRow("高级选项", advanced, "测速细节、排除节点、隐藏等，一般保持默认") { advanced = it }
+                            SwitchRow("高级选项", advanced) { advanced = it }
                         }
                     }
                     if (advanced) GroupFieldRows(adv, values, view, self, inherited) { key, value ->

@@ -87,13 +87,13 @@ fun UpdatesPage(onBack: () -> Unit, onNavigate: (String) -> Unit) {
         group("程序") {
             CardListGroup {
                 item(key = "module") {
-                    ArrowRow("模块", "检查并升级本模块，升级后立即生效", startIcon = COUIIcons.Update) { onNavigate("module") }
+                    ArrowRow("模块", startIcon = COUIIcons.Update) { onNavigate("module") }
                 }
                 item(key = "core") {
-                    ArrowRow("mihomo 内核", "下载、更新或回滚内核", startIcon = COUIIcons.Download) { onNavigate("core") }
+                    ArrowRow("mihomo 内核", startIcon = COUIIcons.Download) { onNavigate("core") }
                 }
                 item(key = "substore") {
-                    ArrowRow("Sub-Store", "后端与网页前端的安装和更新", startIcon = COUIIcons.Store) { onNavigate("substore") }
+                    ArrowRow("Sub-Store", startIcon = COUIIcons.Store) { onNavigate("substore") }
                 }
             }
         }
@@ -102,20 +102,16 @@ fun UpdatesPage(onBack: () -> Unit, onNavigate: (String) -> Unit) {
             val enabled = idle && serviceOn
             CardListGroup {
                 item(key = "dashboard") {
-                    ArrowRow("面板", "按配置里的面板下载地址重新下载（默认 zashboard）", value = busyText("dashboard", "更新"),
-                        enabled = enabled) { data.run(listOf("dashboard")) }
+                    ArrowRow("面板", value = busyText("dashboard", "更新"), enabled = enabled) { data.run(listOf("dashboard")) }
                 }
                 item(key = "geo") {
-                    ArrowRow("GEO 数据", "GeoIP、GeoSite、MMDB，下载地址在内核配置里", value = busyText("geo", "更新"),
-                        enabled = enabled) { data.run(listOf("geo")) }
+                    ArrowRow("GEO 数据", value = busyText("geo", "更新"), enabled = enabled) { data.run(listOf("geo")) }
                 }
                 item(key = "proxies") {
-                    ArrowRow("订阅", "所有在线订阅（HTTP 类型的代理集合）", value = busyText("proxies", "更新"),
-                        enabled = enabled) { data.run(listOf("proxies")) }
+                    ArrowRow("订阅", value = busyText("proxies", "更新"), enabled = enabled) { data.run(listOf("proxies")) }
                 }
                 item(key = "rules") {
-                    ArrowRow("规则集", "所有在线规则集（HTTP 类型的规则集合）", value = busyText("rules", "更新"),
-                        enabled = enabled) { data.run(listOf("rules")) }
+                    ArrowRow("规则集", value = busyText("rules", "更新"), enabled = enabled) { data.run(listOf("rules")) }
                 }
             }
             ButtonRow {

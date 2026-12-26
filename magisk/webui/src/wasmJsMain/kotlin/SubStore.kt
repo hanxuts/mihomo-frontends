@@ -158,7 +158,7 @@ fun SubStorePage(onBack: () -> Unit) {
             CardListGroup {
                 item(key = "mode") {
                     DropdownRow("Sub-Store", listOf("不使用", "在本机运行", "使用已有服务"), when (state.mode) { "local" -> 1; "remote" -> 2; else -> 0 },
-                        "合并、筛选、重命名多个机场订阅，再作为一个订阅给内核使用", enabled = idle) { index ->
+                        enabled = idle) { index ->
                         when (index) {
                             0 -> state.set(mode = "off", message = "已关闭 Sub-Store")
                             1 -> if (state.ready) state.set(mode = "local") else state.set(mode = "local", message = "已切换到本机运行，请先下载")
@@ -191,7 +191,7 @@ fun SubStorePage(onBack: () -> Unit) {
                             ArrowRow("端口", "改动后服务会重启", value = state.port.toString(), enabled = idle) { editPort = true }
                         }
                         item(key = "lan") {
-                            SwitchRow("允许局域网访问", state.lan, "同一网络里的设备可以打开 Sub-Store；接口仍需带随机路径才能访问", enabled = idle) {
+                            SwitchRow("允许局域网访问", state.lan, enabled = idle) {
                                 state.set(lan = it)
                             }
                         }
@@ -229,7 +229,7 @@ fun SubStorePage(onBack: () -> Unit) {
                     }
                 }
                 item(key = "list") {
-                    ArrowRow("加入内核订阅", "把 Sub-Store 里的订阅或组合订阅加入内核配置", enabled = idle && (state.mode == "remote" || state.running)) { state.list() }
+                    ArrowRow("加入内核订阅", enabled = idle && (state.mode == "remote" || state.running)) { state.list() }
                 }
                 for ((index, sub) in items.orEmpty().withIndex()) {
                     val added = sub.url in state.providerUrls
@@ -244,15 +244,12 @@ fun SubStorePage(onBack: () -> Unit) {
         if (state.mode == "local" && state.ready) group("维护", "maintain") {
             CardListGroup {
                 item(key = "reset") {
-                    ArrowRow("更换接口路径", "旧的订阅链接与浏览器里保存的后端地址会失效", enabled = idle) { confirmReset = true }
+                    ArrowRow("更换接口路径", enabled = idle) { confirmReset = true }
                 }
                 item(key = "remove") {
-                    ArrowRow("删除程序", "删除下载的 node 与 Sub-Store，保留订阅数据", enabled = idle) { confirmRemove = true }
+                    ArrowRow("删除程序", enabled = idle) { confirmRemove = true }
                 }
             }
-        }
-        item(key = "note") {
-            Caption("Sub-Store 的数据保存在 /data/adb/mihomo/substore/data。本机运行时接口地址带随机路径，只有知道它的人才能访问。")
         }
     }
     EditDialog(show = editUrl, title = "Sub-Store 后端地址", initial = state.url.ifEmpty { "https://" },
