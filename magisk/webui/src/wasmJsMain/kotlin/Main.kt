@@ -66,7 +66,6 @@ import io.github.suqi8.coui.kmp.icon.COUIIcons
 import io.github.suqi8.coui.kmp.icon.extended.Home
 import io.github.suqi8.coui.kmp.icon.extended.Layers
 import io.github.suqi8.coui.kmp.icon.extended.Link
-import io.github.suqi8.coui.kmp.icon.extended.More
 import io.github.suqi8.coui.kmp.icon.extended.Settings
 import io.github.suqi8.coui.kmp.theme.COUITheme
 import io.github.suqi8.coui.kmp.theme.darkColorScheme
@@ -197,7 +196,7 @@ fun AppIcon(packageName: String, label: String, modifier: Modifier = Modifier, l
 // ---------------- 导航 ----------------
 
 /** 主标签页。 */
-private val tabs = listOf("home" to "首页", "proxies" to "代理", "connections" to "连接", "settings" to "设置", "more" to "更多")
+private val tabs = listOf("home" to "首页", "proxies" to "代理", "connections" to "连接", "settings" to "设置")
 
 /** 子页面（压栈显示，带返回）。 */
 private val subPages = setOf("devices", "profile", "core", "config", "config-edit", "backups", "logs", "setup", "tailscale", "webui", "network", "substore", "enhanced", "module", "updates")
@@ -283,7 +282,7 @@ private fun MihomoApp() {
     }
 }
 
-private val tabIcons = listOf(COUIIcons.Home, COUIIcons.Layers, COUIIcons.Link, COUIIcons.Settings, COUIIcons.More)
+private val tabIcons = listOf(COUIIcons.Home, COUIIcons.Layers, COUIIcons.Link, COUIIcons.Settings)
 
 @Composable
 private fun AppShell(navigator: Navigator) {
@@ -316,8 +315,7 @@ private fun TabPage(index: Int, navigator: Navigator) {
         "home" -> HomePage(navigator::go)
         "proxies" -> ProxiesPage(onBack = null)
         "connections" -> ConnectionsPage(onBack = null)
-        "settings" -> SettingsPage()
-        "more" -> MorePage(navigator::go)
+        "settings" -> SettingsPage(navigator::go)
     }
 }
 
@@ -327,7 +325,7 @@ private val HiddenLayout = Modifier.layout { _, constraints -> layout(constraint
 @Composable
 private fun AppContent(navigator: Navigator, wide: Boolean, bottomBar: BottomBarState) {
     // 横屏与竖屏共用底部悬浮导航：主标签页可滚动收起，子页面不显示导航。
-    // 窄屏：五个主标签放在横向分页器里，可左右滑动切换；访问过的标签常驻，切换时不再重建整页。
+    // 窄屏：四个主标签放在横向分页器里，可左右滑动切换；访问过的标签常驻，切换时不再重建整页。
     // 子页面盖在上面显示，返回时主标签原样还在（滚动位置、已读数据都保留）。
     val pager = rememberPagerState(initialPage = tabs.indexOfFirst { it.first == navigator.tab }.coerceAtLeast(0)) { tabs.size }
     val visited = remember { mutableStateMapOf<Int, Boolean>() }
@@ -392,8 +390,7 @@ private fun AppContent(navigator: Navigator, wide: Boolean, bottomBar: BottomBar
                     "home" -> HomePage(navigator::go)
                     "proxies" -> ProxiesPage(onBack = if (navigator.stack.isEmpty()) null else back)
                     "connections" -> ConnectionsPage(onBack = null)
-                    "settings" -> SettingsPage()
-                    "more" -> MorePage(navigator::go)
+                    "settings" -> SettingsPage(navigator::go)
                     "profile" -> ProfilePage(onBack = back)
                     "core" -> CorePage(onBack = back)
                     "module" -> ModuleUpdatePage(onBack = back)

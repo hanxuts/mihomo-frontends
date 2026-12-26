@@ -99,7 +99,7 @@ async function navigationTarget(page, name, timeout = 20000) {
 }
 
 async function hasFloatingNav(page) {
-  for (const name of ['首页', '代理', '连接', '设置', '更多']) {
+  for (const name of ['首页', '代理', '连接', '设置']) {
     if (await findNavigation(page, name)) return true;
   }
   return false;
@@ -253,7 +253,7 @@ async function testComposeTouchAndMaterial(browser, errors) {
 async function testLongTextareaTouchScroll(browser, errors) {
   await withTouchPage(browser, 'light', errors, async (page, client) => {
     await openApp(page);
-    await goTab(page, '更多');
+    await goTab(page, '设置');
     await clickRow(page, '网页管理');
     await clickRow(page, '允许局域网访问');
     const cidr = await waitForBox(page, page.getByRole('button', { name: titlePattern('允许的网段') }), {
@@ -299,7 +299,7 @@ async function testLongTextareaTouchScroll(browser, errors) {
 async function testCodeEditorTouchScroll(browser, errors) {
   await withTouchPage(browser, 'light', errors, async (page, client) => {
     await openApp(page);
-    await goTab(page, '更多');
+    await goTab(page, '设置');
     await clickRow(page, '配置文件与备份');
     await clickRow(page, '编辑原文');
     const ta = page.locator('textarea.mh-code-ta');

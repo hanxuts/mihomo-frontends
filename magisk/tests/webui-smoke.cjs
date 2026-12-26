@@ -110,7 +110,7 @@ async function navigationTarget(page, name, timeout = 20000) {
 
 async function floatingNavTop(page) {
   let top = Infinity;
-  for (const name of ['首页', '代理', '连接', '设置', '更多']) {
+  for (const name of ['首页', '代理', '连接', '设置']) {
     const found = await findNavigation(page, name);
     if (!found) continue;
     const viewport = page.viewportSize();
@@ -147,16 +147,21 @@ async function findRow(page, title, bottom = 0) {
   return null;
 }
 
+async function visibleRow(page, title) {
+  return findRow(page, title, await hasFloatingNav(page) ? 92 : 20);
+}
+
 async function revealRow(page, title, timeout = 20000) {
   const viewport = page.viewportSize();
   await page.mouse.move(viewport.width / 2, viewport.height * 0.55);
+  const current = await visibleRow(page, title);
+  if (current) return current;
   await page.mouse.wheel(0, -100000);
   await page.waitForTimeout(350);
-  const bottom = await hasFloatingNav(page) ? 92 : 20;
   const deadline = Date.now() + timeout;
   let settleAttempts = 0;
   while (Date.now() < deadline) {
-    const found = await findRow(page, title, bottom);
+    const found = await visibleRow(page, title);
     if (found) return found;
     if (!(await findRow(page, title, 0)) && settleAttempts < 4) {
       settleAttempts++;
@@ -164,17 +169,23 @@ async function revealRow(page, title, timeout = 20000) {
       continue;
     }
     await page.mouse.wheel(0, 240);
-    await page.waitForTimeout(250);
+    await page.waitForTimeout(300);
   }
   throw new Error(`Row not revealed: ${title}`);
 }
 
 async function clickRow(page, title) {
-  const found = await revealRow(page, title);
-  const fresh = await findRow(page, title, await hasFloatingNav(page) ? 92 : 20);
-  assert.ok(fresh, `row must remain visible before click: ${title}`);
-  await clickBox(page, fresh.box);
-  await page.waitForTimeout(600);
+  for (let attempt = 0; attempt < 2; attempt++) {
+    await revealRow(page, title);
+    await page.waitForTimeout(200);
+    const fresh = await visibleRow(page, title);
+    if (fresh) {
+      await clickBox(page, fresh.box);
+      await page.waitForTimeout(600);
+      return;
+    }
+  }
+  assert.fail(`row must remain visible before click: ${title}`);
 }
 
 async function browserBack(page) {
@@ -253,9 +264,10 @@ async function selectWifiOnly(page) {
       description: 'home brand title',
     });
     await navigationTarget(page, '首页');
-    for (const name of ['首页', '代理', '连接', '设置', '更多']) {
+    for (const name of ['首页', '代理', '连接', '设置']) {
       assert.ok(await findNavigation(page, name), `primary navigation must include ${name}`);
     }
+    assert.equal(await findNavigation(page, '更多'), null, '更多 must not remain a primary tab');
     assert.equal(await findNavigation(page, '设备'), null, '设备 must not remain a primary tab');
     for (const name of ['连接', '日志', '内核配置']) {
       await waitForBox(page, page.getByText(name, { exact: true }), {
@@ -290,14 +302,14 @@ async function selectWifiOnly(page) {
       return current && Math.abs(current.box.y - initialNav.box.y) <= 1;
     }, 'bottom navigation must restore after clearing the safe-area inset');
 
-    await goTab(page, '更多');
+    await goTab(page, '设置');
     await page.waitForTimeout(400);
     for (const title of ['设备', 'Tailscale', '共享高级设置', '内核配置', '更新', 'Sub-Store', '配置文件与备份', '网页管理', '设备控制', '日志', '重新运行向导']) {
       await revealRow(page, title);
     }
     await scrollTop(page);
-    assert.equal(await page.getByText(/zashboard/i).count(), 0, 'more page must not expose the zashboard launcher');
-    await page.screenshot({ path: path.join(output, 'more-light.png') });
+    assert.equal(await page.getByText(/zashboard/i).count(), 0, 'settings page must not expose the zashboard launcher');
+    await page.screenshot({ path: path.join(output, 'settings-entries-light.png') });
     await clickRow(page, '更新');
     await waitForBox(page, page.getByText('程序', { exact: true }), {
       timeout: 10000,
@@ -315,7 +327,7 @@ async function selectWifiOnly(page) {
     await page.waitForTimeout(600);
     await waitForBox(page, page.getByText('配置与内核', { exact: true }), {
       timeout: 10000,
-      description: 'more page after returning from updates',
+      description: 'settings page after returning from updates',
     });
     await clickRow(page, '内核配置');
     await waitForBox(page, page.getByText('高级设置', { exact: true }), {
@@ -328,7 +340,7 @@ async function selectWifiOnly(page) {
     await page.waitForTimeout(600);
     await waitForBox(page, page.getByText('配置与内核', { exact: true }), {
       timeout: 10000,
-      description: 'more page after returning from profile',
+      description: 'settings page after returning from profile',
     });
     await clickRow(page, '设备');
     await clickRow(page, '共享网卡');
@@ -345,10 +357,10 @@ async function selectWifiOnly(page) {
     await page.waitForTimeout(600);
     await waitForBox(page, page.getByText('设备与网络', { exact: true }), {
       timeout: 10000,
-      description: 'more page after returning from devices',
+      description: 'settings page after returning from devices',
     });
 
-    await goTab(page, '设置');
+    await scrollTop(page);
     await waitForBox(page, page.getByText('启动', { exact: true }), {
       timeout: 10000,
       description: 'settings content',
@@ -405,26 +417,24 @@ async function selectWifiOnly(page) {
     await page.setViewportSize({ width: 320, height: 740 });
     await page.waitForTimeout(700);
     await scrollTop(page);
-    for (const name of ['首页', '代理', '连接', '设置', '更多']) {
+    for (const name of ['首页', '代理', '连接', '设置']) {
       const target = await navigationTarget(page, name);
       assert.ok(target.box.y + target.box.height / 2 > 740 - 150, `${name} must stay in the bottom bar at 320px`);
     }
+    assert.equal(await findNavigation(page, '更多'), null, '320px navigation must not include 更多');
     await page.screenshot({ path: path.join(output, 'settings-320.png') });
 
     await page.setViewportSize({ width: 1440, height: 1000 });
     await page.waitForTimeout(900);
     await scrollTop(page);
     const wideSettings = await navigationTarget(page, '设置');
-    const wideMore = await navigationTarget(page, '更多');
-    for (const target of [wideSettings, wideMore]) {
-      assert.ok(target.box.y + target.box.height / 2 > 1000 - 150, 'wide navigation must be in the bottom bar');
-      assert.ok(target.box.x + target.box.width / 2 > 130, 'wide navigation must not be in a left rail');
-    }
+    assert.equal(await findNavigation(page, '更多'), null, 'wide navigation must not include 更多');
+    assert.ok(wideSettings.box.y + wideSettings.box.height / 2 > 1000 - 150, 'wide navigation must be in the bottom bar');
+    assert.ok(wideSettings.box.x + wideSettings.box.width / 2 > 130, 'wide navigation must not be in a left rail');
     await page.waitForTimeout(400);
     await page.screenshot({ path: path.join(output, 'wide-navigation.png') });
-    await goTab(page, '更多');
     await page.waitForTimeout(500);
-    await page.screenshot({ path: path.join(output, 'wide-more.png') });
+    await page.screenshot({ path: path.join(output, 'wide-settings.png') });
     await goTab(page, '首页');
     await page.mouse.move(720, 500);
     await page.mouse.wheel(0, 500);
@@ -434,7 +444,7 @@ async function selectWifiOnly(page) {
     await page.waitForTimeout(1200);
     assert.equal(await hasFloatingNav(page), true, 'landscape scrolling up must restore the bottom navigation');
     await scrollTop(page);
-    await goTab(page, '更多');
+    await goTab(page, '设置');
     await page.waitForTimeout(500);
     await clickRow(page, '日志');
     assert.equal(await findNavigation(page, '首页'), null, 'bottom navigation must be hidden on subpages');

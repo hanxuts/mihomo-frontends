@@ -244,7 +244,7 @@ async function hasFloatingNav(page) {
     const box = await item.boundingBox().catch(() => null);
     if (box && box.width > 0 && box.height > 0 && box.y + box.height / 2 > viewport.height - 160) return true;
   }
-  for (const name of ['首页', '代理', '连接', '设置', '更多']) {
+  for (const name of ['首页', '代理', '连接', '设置']) {
     const found = await findNavigation(page, name);
     if (found && found.box.y + found.box.height / 2 > viewport.height - 160) return true;
   }
