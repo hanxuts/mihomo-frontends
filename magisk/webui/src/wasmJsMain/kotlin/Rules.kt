@@ -1,6 +1,6 @@
 package mihomo
 
-// 分流规则：列表、搜索、编辑、排序与增删。与 LuCI 规则页一致，保存时生成一次 rules.set（bridge/config.js），
+// 分流规则：列表、搜索、编辑、排序与增删。保存时生成一次 rules.set（bridge/config.js），
 // 未改动的规则按原下标引用，原有注释随规则一起保留。
 
 import androidx.compose.foundation.background
@@ -74,7 +74,7 @@ internal fun ruleView(value: JsonElement?): RuleView {
     return RuleView(obj.texts("list"), obj.texts("policies"), obj.texts("ruleSets"), obj.string("unsupported"))
 }
 
-/** 规则类型与说明（顺序同 LuCI 规则页）；第三项为内容示例。 */
+/** 规则类型与说明；第三项为内容示例。 */
 internal val RULE_TYPES = listOf(
     Triple("DOMAIN-SUFFIX", "域名及其子域名", "google.com"),
     Triple("DOMAIN", "完整域名", "www.google.com"),

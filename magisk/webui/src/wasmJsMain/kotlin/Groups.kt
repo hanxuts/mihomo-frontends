@@ -1,6 +1,6 @@
 package mihomo
 
-// 策略组：列表、排序与编辑表单。字段说明来自 shared/proxylink.js（与 LuCI 策略组页一致），
+// 策略组：列表、排序与编辑表单。字段说明来自 shared/proxylink.js，
 // 写入规则见 bridge/config.js 的 group.*。修改与节点一样先暂存，并立即在本地试算一遍。
 
 import androidx.compose.foundation.clickable

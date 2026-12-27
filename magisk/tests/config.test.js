@@ -109,7 +109,7 @@ test('template round trips byte-for-byte and keeps anchors', () => {
   assert.match(result.content, /<<: \*use/);
 });
 
-test('schema exposes LuCI-aligned sections with current values', () => {
+test('schema exposes sections with current values', () => {
   const schema = C.schema(rendered);
   const ids = schema.sections.map((section) => section.id);
   assert.deepEqual([...ids], ['basic', 'controller', 'dns', 'ebpf']);
@@ -346,7 +346,7 @@ test('tailscale add rejects bad names, duplicates and hostnames', () => {
   assert.throws(() => C.patch(rendered, [{ op: 'tailscale.add', name: 'TS', values: {} }]), /设备名不能为空/);
 });
 
-test('patch edits the IPv6 FakeIP range and shared-device bypass lists (aligned with LuCI)', () => {
+test('patch edits the IPv6 FakeIP range and shared-device bypass lists', () => {
   const data = plain(C.patch(rendered, [
     { op: 'set', path: ['dns', 'fake-ip-range6'], value: 'fdfe:dcba:9876::1/64' },
     { op: 'set', path: ['@listener', 'shared', 'bypass-exclude'], value: ['100.64.0.0/10', 'fd7a:115c:a1e0::/48'] },

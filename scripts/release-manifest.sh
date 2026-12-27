@@ -1,12 +1,12 @@
 #!/bin/sh
-# 发布时生成 update.json（模块与 LuCI 检查更新用，也是 Magisk/KernelSU 的 updateJson）与 changelog.md。
+# 发布时生成 update.json（Magisk / KernelSU / APatch 模块检查更新用）与 changelog.md。
 # 用法：sh scripts/release-manifest.sh <标签> <owner/repo> <产物目录> <输出目录>
 set -eu
 TAG=$1 REPO=$2 ART=$3 OUT=$4
 cd "$(dirname "$0")/.."
 command -v python3 >/dev/null 2>&1 || { echo "缺少 python3" >&2; exit 1; }
 set -- $(sh scripts/check-version.sh "$TAG")
-VERSION=$1 CODE=$2 PKGVER=$3
+VERSION=$1 CODE=$2
 BASE="https://github.com/$REPO/releases/download/$TAG"
 
 one() {
@@ -15,35 +15,20 @@ one() {
 	find "$ART" -type f -name "$1"
 }
 ZIP=$(one "*-magisk-$VERSION.zip")
-APK=$(one "luci-app-mihomo-ebpf-$PKGVER.apk")
-IPK=$(one "luci-app-mihomo-ebpf_${PKGVER}_all.ipk")
-# Linux 无界面版，两种架构各一个
-AMD64=$(one "mihomo-linux-amd64-$VERSION.tar.gz")
-ARM64=$(one "mihomo-linux-arm64-$VERSION.tar.gz")
 sha() { sha256sum "$1" | cut -d' ' -f1; }
 
 mkdir -p "$OUT"
 # 每个字段一行：模块用 sed 逐行读取
-python3 - "$VERSION" "$CODE" "$BASE" "$PKGVER" \
-	"$(basename "$ZIP")" "$(sha "$ZIP")" "$(basename "$APK")" "$(sha "$APK")" "$(basename "$IPK")" "$(sha "$IPK")" \
-	"$(basename "$AMD64")" "$(sha "$AMD64")" "$(basename "$ARM64")" "$(sha "$ARM64")" >"$OUT/update.json" <<'PY'
+python3 - "$VERSION" "$CODE" "$BASE" \
+	"$(basename "$ZIP")" "$(sha "$ZIP")" >"$OUT/update.json" <<'PY'
 import json, sys
-version, code, base, pkgver, zip_, zipsha, apk, apksha, ipk, ipksha, amd64, amd64sha, arm64, arm64sha = sys.argv[1:]
+version, code, base, zip_, zipsha = sys.argv[1:]
 print(json.dumps({
     'version': version,
     'versionCode': int(code),
     'zipUrl': base + '/' + zip_,
     'changelog': base + '/changelog.md',
     'zipSha256': zipsha,
-    'luci': {
-        'version': pkgver,
-        'apk': {'name': apk, 'url': base + '/' + apk, 'sha256': apksha},
-        'ipk': {'name': ipk, 'url': base + '/' + ipk, 'sha256': ipksha},
-    },
-    'linux': {
-        'amd64': {'name': amd64, 'url': base + '/' + amd64, 'sha256': amd64sha},
-        'arm64': {'name': arm64, 'url': base + '/' + arm64, 'sha256': arm64sha},
-    },
 }, indent=2, ensure_ascii=False))
 PY
 
@@ -62,10 +47,6 @@ prev=$(git describe --tags --abbrev=0 --match 'V*' "$TAG^" 2>/dev/null || true)
 	echo
 	echo '### 安装'
 	echo
-	echo "- Magisk / KernelSU / APatch：刷入 \`$(basename "$ZIP")\`；已安装时可在模块网页「设置 › 模块更新」一键升级"
-	echo "- 一键安装 / 更新（OpenWrt）：\`wget -qO- https://github.com/$REPO/releases/latest/download/install.sh | sh\`；Android 在 Termux 里：\`curl -fsSL https://github.com/$REPO/releases/latest/download/install.sh | su -c sh\`"
-	echo "- OpenWrt 25.12 及以后（apk）：\`apk add --allow-untrusted $(basename "$APK")\`"
-	echo "- OpenWrt 24.10（opkg）：\`opkg install $(basename "$IPK")\`；23.05 及更早不支持"
-	echo '- 已安装的 LuCI 插件可在「内核」页一键升级'
-	echo "- Linux 无界面版（Debian、Ubuntu、Arch 等，x86_64 / arm64）：\`curl -fsSL https://github.com/$REPO/releases/latest/download/install.sh | sudo sh\`"
+	echo "- Magisk / KernelSU / APatch：刷入 \`$(basename "$ZIP")\`；已安装时可在模块网页里一键更新"
+	echo "- Android Termux（需要 root）：\`curl -fsSL https://github.com/$REPO/releases/latest/download/install.sh | su -c sh\`"
 } >"$OUT/changelog.md"

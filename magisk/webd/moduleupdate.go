@@ -3,8 +3,7 @@ package main
 // 模块自身的检查更新与一键升级（scripts/module-update.sh 转发到这里）。
 //   check    读取最新 release 的 update.json，与本模块的 versionCode 比较
 //   upgrade  下载新版本 zip、校验 sha256，交给 root 管理器（KernelSU / APatch / Magisk）安装；
-//            customize.sh 随后在后台把新版本直接换上（见 live-update.sh），不需要重启。
-//            Linux 版下载 tar.gz，由 linux/setup.sh 安装
+//            customize.sh 随后在后台把新版本直接换上（见 live-update.sh），不需要重启
 
 import (
 	"bytes"
@@ -17,10 +16,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
-	"runtime"
 	"strconv"
 	"strings"
-	"time"
 )
 
 const (
@@ -94,59 +91,7 @@ func readManifest(env toolEnv) (moduleManifest, error) {
 	if err != nil {
 		return moduleManifest{}, errors.New("获取更新信息失败，请检查网络或下载镜像")
 	}
-	if onLinux() {
-		return parseLinuxManifest(data, runtime.GOARCH)
-	}
 	return parseManifest(data)
-}
-
-// parseLinuxManifest 取 Linux 版的安装包：manifest 里的 zip 字段换成对应架构的 tar.gz
-func parseLinuxManifest(data []byte, arch string) (moduleManifest, error) {
-	var raw struct {
-		Version     string `json:"version"`
-		VersionCode uint64 `json:"versionCode"`
-		Changelog   string `json:"changelog"`
-		Linux       map[string]struct {
-			URL    string `json:"url"`
-			Sha256 string `json:"sha256"`
-		} `json:"linux"`
-	}
-	if err := json.Unmarshal(data, &raw); err != nil || raw.VersionCode == 0 {
-		return moduleManifest{}, errors.New("更新信息格式不对")
-	}
-	item := raw.Linux[arch]
-	if item.URL == "" {
-		return moduleManifest{}, errors.New("最新版本没有适合这台机器的 Linux 安装包")
-	}
-	if !strings.HasPrefix(item.URL, downloadPrefix) || !strings.HasSuffix(item.URL, ".tar.gz") ||
-		strings.Contains(item.URL, "..") || strings.ContainsAny(item.URL, " \t\r\n") {
-		return moduleManifest{}, errors.New("更新信息里的下载地址不是本项目的 release")
-	}
-	if !sha256Pattern.MatchString(item.Sha256) {
-		return moduleManifest{}, errors.New("更新信息缺少有效的 sha256")
-	}
-	return moduleManifest{version: raw.Version, code: raw.VersionCode, zipURL: item.URL, zipSha256: item.Sha256, changelog: raw.Changelog}, nil
-}
-
-// linuxInstall 解压安装包并交给 systemd 在单独的服务里安装：安装时要重启网页服务，
-// 由网页服务自己的子进程来装会被一起结束
-var linuxInstall = func(env toolEnv, archive string) error {
-	dir := filepath.Join(env.runDir(), "update")
-	if err := os.RemoveAll(dir); err != nil {
-		return err
-	}
-	if err := os.Mkdir(dir, 0o700); err != nil {
-		return err
-	}
-	if out, err := combinedOutput(2*time.Minute, "tar", "-xzf", archive, "-C", dir, "--no-same-owner"); err != nil {
-		return errors.New("解压失败：" + lastLines(string(out), 2))
-	}
-	setup := filepath.Join(dir, "mihomo-linux", "setup.sh")
-	out, err := combinedOutput(30*time.Second, "systemd-run", "--collect", "--quiet", "--unit=mihomo-update", "sh", setup, "upgrade")
-	if err != nil {
-		return errors.New("启动安装失败：" + lastLines(string(out), 2))
-	}
-	return nil
 }
 
 // moduleInstaller 按 root 方案选安装命令
@@ -194,11 +139,9 @@ func moduleUpgrade(env toolEnv, force bool) (obj, error) {
 	if manifest.code <= env.moduleCode() && !force {
 		return okObj(field{"unchanged", true}, field{"version", env.moduleProp("version")}), nil
 	}
-	var installer []string
-	if !onLinux() {
-		if installer, err = moduleInstaller(); err != nil {
-			return nil, err
-		}
+	installer, err := moduleInstaller()
+	if err != nil {
+		return nil, err
 	}
 	zip := filepath.Join(env.runDir(), "module-update.zip")
 	os.Remove(zip)
@@ -208,12 +151,6 @@ func moduleUpgrade(env toolEnv, force bool) (obj, error) {
 	}
 	if sum, err := fileSha256(zip); err != nil || sum != manifest.zipSha256 {
 		return nil, errors.New("新版本校验失败（sha256 不符），已放弃安装")
-	}
-	if onLinux() {
-		if err := linuxInstall(env, zip); err != nil {
-			return nil, err
-		}
-		return okObj(field{"version", manifest.version}, field{"live", true}), nil
 	}
 	// 安装器输出写日志；customize.sh 会在后台换上新版本
 	logPath := filepath.Join(env.runDir(), "module-update.log")

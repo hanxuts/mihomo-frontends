@@ -1,6 +1,6 @@
 package mihomo
 
-// 单个节点：粘贴分享链接或按表单填写；字段与解析来自 shared/proxylink.js，写入规则与 LuCI 一致（bridge/config.js 的 proxy.*）。
+// 单个节点：粘贴分享链接或按表单填写；字段与解析来自 shared/proxylink.js，写入经 bridge/config.js 的 proxy.*。
 // 修改与订阅/规则集一样先暂存，但会立即在本地试算一遍，出错时直接在弹窗里提示。
 
 import androidx.compose.foundation.layout.Arrangement

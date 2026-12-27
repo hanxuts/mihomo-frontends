@@ -271,8 +271,6 @@ tether() {
   CLASSPATH=$helper exec app_process /system/bin mihomo.device.DeviceControl "$@"
 }
 
-[ "$PLATFORM" != linux ] || . "$SCRIPTS/linux-host.sh"
-
 case "${1:-}" in
   read-config) read_config ;;
   import-read) import_read ;;

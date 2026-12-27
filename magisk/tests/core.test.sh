@@ -85,10 +85,10 @@ assert_equal "$(run core.sh check)" '{"ok":true,"latest":"alpha-new-ebpf","tag":
 run core.sh settings - missing - >/dev/null
 assert_equal "$(run core.sh check)" '{"ok":false,"error":"获取 release 信息失败"}'
 run core.sh settings - - - >/dev/null
-# Linux 版内核不能装
+# 非 Android 版内核不能装
 printf '#!/bin/sh\necho "Mihomo Meta x linux arm64"\n' | gzip -c >"$TEST_DIR/linux.gz"
 serve "$ASSET" "$TEST_DIR/linux.gz"
-assert_equal "$(run core.sh download force)" '{"ok":false,"error":"需要可运行的 Android 内核；Linux 内核不支持 Android 包名绕过"}'
+assert_equal "$(run core.sh download force)" '{"ok":false,"error":"需要可运行的 Android 内核"}'
 "$D/mihomo" -v | grep -q alpha-old-ebpf || { echo 'rejected core replaced the old one' >&2; exit 1; }
 left=$(ls "$D/run" | grep -v '^backend.lock$' || true)
 [ -z "$left" ] || { echo "temporary files left: $left" >&2; exit 1; }
@@ -103,8 +103,7 @@ serve_text "$MANIFEST" '{
   "versionCode": 26110702,
   "zipUrl": "'$ZIP'",
   "changelog": "'$NOTES'",
-  "zipSha256": "'"$(printf x | sha256sum | cut -d' ' -f1)"'",
-  "luci": {"version": "1.0.1-r26110702"}
+  "zipSha256": "'"$(printf x | sha256sum | cut -d' ' -f1)"'"
 }'
 assert_equal "$(run module-update.sh current)" '{"ok":true,"current":"V1.0.0-26110701","current_code":26110701}'
 assert_equal "$(run module-update.sh check)" '{"ok":true,"current":"V1.0.0-26110701","current_code":26110701,"latest":"V1.0.1-26110702","latest_code":26110702,"update_available":true,"changelog":"'$NOTES'"}'

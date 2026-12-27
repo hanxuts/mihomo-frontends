@@ -11,9 +11,6 @@ for module_busybox in /data/adb/ksu/bin/busybox /data/adb/magisk/busybox /data/a
 done
 
 SCRIPTS=${SCRIPTS:-${0%/*}}
-# Linux 版（linux/）的安装包里多带几个 linux-*.sh：这里换掉目录，下面各处换掉与 systemd、网卡有关的函数
-PLATFORM=android
-[ ! -f "$SCRIPTS/linux-env.sh" ] || . "$SCRIPTS/linux-env.sh"
 MODDIR=${MODDIR:-/data/adb/modules/mihomo-ebpf}
 DATA=${MIHOMO_DATA:-/data/adb/mihomo}
 BIN=$DATA/mihomo

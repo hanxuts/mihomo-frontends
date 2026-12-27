@@ -15,7 +15,7 @@ func cleanupProcess(command *exec.Cmd) {}
 func setupScrcpyProcess(command *exec.Cmd) { setupProcess(command) }
 
 func verifyScrcpyPeer(connection *net.UnixConn, processID int) error {
-	return errors.New("内置屏幕服务需要 Android/Linux")
+	return errors.New("内置屏幕服务需要 Android")
 }
 
 func lockConfigFile(file *os.File) error { return nil }

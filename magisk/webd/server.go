@@ -35,7 +35,7 @@ import (
 var loginPage []byte
 
 // scripts 是网页可以调用的模块脚本；每个脚本自己校验子命令与参数。
-var scripts = []string{"apply.sh", "backup.sh", "core.sh", "discovery.sh", "host.sh", "machine.sh", "mihomo.sh", "module-update.sh", "onboarding.sh", "policy.sh", "substore.sh", "sync.sh", "tailscale.sh", "webui.sh"}
+var scripts = []string{"apply.sh", "backup.sh", "core.sh", "discovery.sh", "host.sh", "mihomo.sh", "module-update.sh", "onboarding.sh", "policy.sh", "substore.sh", "sync.sh", "tailscale.sh", "webui.sh"}
 
 var envNames = []string{"MIHOMO_SECRET"}
 
@@ -331,11 +331,7 @@ func (s *Server) handleLogin(writer http.ResponseWriter, request *http.Request) 
 		return
 	}
 	if config.Password == nil {
-		hint := "尚未设置密码，请在手机上的模块网页里设置"
-		if onLinux() {
-			hint = "尚未设置密码，请在本机运行 sudo mihomoctl password"
-		}
-		writeJSON(writer, http.StatusForbidden, map[string]any{"error": hint})
+		writeJSON(writer, http.StatusForbidden, map[string]any{"error": "尚未设置密码，请在手机上的模块网页里设置"})
 		return
 	}
 	key := who.addr.String() + "|" + who.login

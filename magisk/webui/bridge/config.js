@@ -1,6 +1,6 @@
 // 配置引擎：在 WebView 内解析/修改 mihomo YAML，保留注释与锚点。
 // 依赖 vendor/yaml.min.js 暴露的 globalThis.YAML。对外暴露 globalThis.mihomoConfig（纯函数，无 I/O）。
-// 字段清单参照 LuCI（luci/root/usr/share/ucode/mihomo/forms.uc），并去掉由模块策略接管的字段：
+// 页面字段清单，去掉由模块策略接管的字段：
 //   listener.mode / local.dns-mode / local.exclude-package / shared.interface 由「设置」页的共享与绕过策略生成。
 (function (root) {
   'use strict';
@@ -172,7 +172,7 @@
     return result;
   }
 
-  // ---------- 字段清单（对齐 LuCI） ----------
+  // ---------- 字段清单 ----------
   // type: bool | enum | int | text | secret | url | listen | list
   // path 以 L 开头时相对 eBPF listener。
 
@@ -270,7 +270,7 @@
     { key: ['proxy'], label: '下载经由', type: 'policy', def: 'DIRECT' },
   ];
 
-  // Tailscale 出站（与 LuCI TS_FIELDS 对齐）。advertise-routes 需要内核在 -t 校验时跳过 tsnet 启动（liuran001/mihomo 935b0887 起）。
+  // Tailscale 出站。advertise-routes 需要内核在 -t 校验时跳过 tsnet 启动（liuran001/mihomo 935b0887 起）。
   const TAILSCALE_FIELDS = [
     { key: ['hostname'], label: '设备名', summary: '在 Tailnet 中显示的名称', type: 'text', required: true, pattern: /^[A-Za-z0-9-]{1,63}$/, hint: '只能包含字母、数字与 -' },
     { key: ['auth-key'], label: 'Auth key', summary: '留空时用网页登录', type: 'secret' },
@@ -563,7 +563,7 @@
     if (!final.url) throw new Error('链接不能为空');
   }
 
-  // 新订阅加入「引用了全部订阅」的策略组（与 LuCI join_groups 一致）。
+  // 新订阅加入「引用了全部订阅」的策略组。
   function joinProvider(doc, data, name) {
     const all = Object.keys(isObject(data['proxy-providers']) ? data['proxy-providers'] : {});
     if (!all.length) return;
@@ -711,7 +711,7 @@
   }
 
   // ---------- 单个节点 ----------
-  // 与 LuCI forms.uc 的 proxy.add / proxy.set / proxy.delete 语义一致：
+  // proxy.add / proxy.set / proxy.delete 的语义：
   // 改名时同步策略组成员、规则出站、前置代理、规则集/订阅/入站的 proxy 与 DNS 的 #名称；删除前检查引用。
 
   // 表单支持的类型（与 shared/proxylink.js 的 PROTOCOLS 一致）；其他类型只列出、可删除
@@ -1053,7 +1053,7 @@
   }
 
   // ---------- 策略组 ----------
-  // 与 LuCI forms.uc 的 group.add / group.set / group.delete / group.move 语义一致：
+  // group.add / group.set / group.delete / group.move 的语义：
   // 改名时同步规则、其他组的成员与前置代理等引用；删除前检查引用与锚点继承；经锚点继承的字段不能在表单里删除。
 
   // 与 shared/proxylink.js 的 GROUP_TYPES 一致；relay 已被内核移除
@@ -1234,7 +1234,7 @@
   }
 
   // ---------- 规则 ----------
-  // 与 LuCI forms.uc 的 rules.set 一致：items 为 [{k}|{k,v}|{v}]，k 为原下标（保留该条的注释），v 为新文本
+  // rules.set：items 为 [{k}|{k,v}|{v}]，k 为原下标（保留该条的注释），v 为新文本
 
   const MAX_RULES = 20000;
 
@@ -1350,7 +1350,7 @@
     return rules.some((rule) => typeof rule === 'string' && pattern.test(rule));
   }
 
-  // 旧写法（与 LuCI ebpf_normalize 一致）：顶层 dns-mode / bypass-private-address 作为各角色缺省值，ipv6-mode 换成 ipv6。
+  // 旧写法：顶层 dns-mode / bypass-private-address 作为各角色缺省值，ipv6-mode 换成 ipv6。
   const LISTENER_LEGACY = ['dns-mode', 'bypass-private-address', 'ipv6-mode', 'tcp-splice'];
 
   function legacyListenerKeys(listener) {

@@ -8,8 +8,6 @@ on:
     paths-ignore:
       - VERSION
       - magisk/module.prop
-      - luci/Makefile
-      - luci/root/usr/share/mihomo-luci/version
   pull_request:
   workflow_dispatch:
 
@@ -48,7 +46,6 @@ jobs:
           # 脚本测试经脚本入口调用真实的 mihomo-webd（内核更新、模块更新等逻辑在里面）
           (cd magisk/webd && CGO_ENABLED=0 go build -o "$RUNNER_TEMP/mihomo-webd" .)
           export MIHOMO_WEBD_BIN="$RUNNER_TEMP/mihomo-webd"
-          node --test desktop/tests/override.test.js
           node --test magisk/tests/frontend.test.js magisk/tests/bridge.test.js magisk/tests/onboarding.test.js magisk/tests/config.test.js magisk/tests/login.test.js magisk/tests/screen.test.js magisk/tests/proxylink.test.js
           sh magisk/tests/core.test.sh
           sh magisk/tests/backend.sh
@@ -59,7 +56,6 @@ jobs:
           sh magisk/tests/host-webui.sh
           sh magisk/tests/live-update.sh
           sh magisk/tests/sync.sh
-          sh linux/tests/scripts.sh
       - name: 构建 Compose COUI Wasm WebUI
         working-directory: magisk/webui
         run: sh ./gradlew --no-daemon wasmJsBrowserDistribution
@@ -73,47 +69,9 @@ jobs:
           name: magisk-module
           path: dist/*-magisk-*.zip
           if-no-files-found: error
-      - name: 打包 Linux 无界面版
-        run: sh linux/build.sh
-      - name: 在本机真实安装 Linux 版并测试
-        run: sudo env ALLOW_INSTALL=1 sh linux/tests/install.sh dist/mihomo-linux-amd64-*.tar.gz
-      - name: 上传 Linux 版
-        uses: actions/upload-artifact@v4
-        with:
-          name: linux
-          path: dist/mihomo-linux-*.tar.gz
-          if-no-files-found: error
-
-  luci:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - name: 安装构建依赖
-        run: sudo apt-get update && sudo apt-get install -y gcc ninja-build python3-venv libssl-dev zlib1g-dev libzstd-dev
-      - name: 缓存 apk-tools
-        uses: actions/cache@v4
-        with:
-          path: ~/.cache/mh-tools
-          key: mh-tools-${{ runner.os }}-v3.0.5
-      - name: 安装 apk-tools
-        run: sh luci/scripts/setup-apk-tools.sh
-      - name: 打包 LuCI 应用（apk 与 ipk）
-        run: |
-          cd luci
-          sh scripts/build-apk.sh
-          sh scripts/build-ipk.sh
-          ls -l dist/
-      - name: 上传构建产物
-        uses: actions/upload-artifact@v4
-        with:
-          name: luci-apk
-          path: |
-            luci/dist/*.apk
-            luci/dist/*.ipk
-          if-no-files-found: error
 
   release:
-    needs: [magisk, luci]
+    needs: [magisk]
     if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
     steps:
@@ -139,9 +97,6 @@ jobs:
           body_path: release/changelog.md
           files: |
             artifacts/magisk-module/*.zip
-            artifacts/luci-apk/*.apk
-            artifacts/luci-apk/*.ipk
-            artifacts/linux/*.tar.gz
             release/update.json
             release/changelog.md
             scripts/install.sh

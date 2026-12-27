@@ -104,7 +104,6 @@ func scheduleSync(env toolEnv, state syncState, wait time.Duration) error {
 func (s syncState) interval() time.Duration { return time.Duration(s.Hours) * time.Hour }
 
 // normalizeSyncURL 把 GitHub 的仓库、分支、文件页面地址换成 raw 地址（仓库地址默认取 config.yaml），其他地址原样返回。
-// LuCI 的 sync.uc 是同样的规则
 func normalizeSyncURL(value string) (string, error) {
 	value = strings.TrimSpace(value)
 	parsed, err := url.Parse(value)
@@ -170,7 +169,16 @@ func syncStatus(env toolEnv) (obj, error) {
 	}
 	_, err := os.Stat(env.config())
 	return okObj(field{"enabled", state.Enabled}, field{"url", state.URL}, field{"has_token", state.Token != ""},
-		field{"hours", state.Hours}, field{"last", state.Last}, field{"next", next}, field{"has_config", err == nil || onLinux()}), nil
+		field{"hours", state.Hours}, field{"last", state.Last}, field{"next", next}, field{"has_config", err == nil}), nil
+}
+
+// localConfig 读取本机配置；还没有配置时提示先完成首次设置
+func (e toolEnv) localConfig() (string, error) {
+	data, err := os.ReadFile(e.config())
+	if err == nil && len(data) > 0 {
+		return string(data), nil
+	}
+	return "", errSyncNoSetup
 }
 
 // syncSet：令牌为空表示不改，clear_token 为真时删除；换到别的网站时旧令牌自动删除，不会发给新网站

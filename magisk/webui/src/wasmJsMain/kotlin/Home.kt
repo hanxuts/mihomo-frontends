@@ -75,7 +75,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 
-// 首页：参照 LuCI 概览——状态卡、实时网速曲线、流量/连接/内存/出口、连通性、eBPF、订阅。
+// 首页：概览——状态卡、实时网速曲线、流量/连接/内存/出口、连通性、eBPF、订阅。
 
 // ---------------- 浏览器侧小工具 ----------------
 

@@ -168,7 +168,7 @@ function makeBridge(options = {}) {
   bridge.opened = [];
   bridge.context = vm.createContext(sandbox);
   vm.runInContext(source, bridge.context, { filename: 'backend.js' });
-  if (!options.globals?.document) assert.equal('document' in bridge.context, false, 'the backend must load without a DOM');
+  assert.equal('document' in bridge.context, false, 'the backend must load without a DOM');
   assert.equal('process' in bridge.context, false);
   assert.equal('require' in bridge.context, false);
   return bridge;
@@ -1769,24 +1769,4 @@ test('screen settings and stop use the authenticated enhanced action channel', a
   assertError(await remote.request('enhanced', { action: 'scrcpy-set', payload: { executable: '/bin/sh' } }));
   assert.equal(remote.fetches.length, requests);
   assertClean(remote);
-});
-
-test('Linux 版：代理方式、数据目录与网关网卡', async () => {
-  const machine = { ok: true, kernel: '6.1.0', ebpf: true, ebpf_reason: '', tun: true, mode: 'auto', active: 'ebpf', nft: true, gateway: false, gateway_interfaces: '', upstream: 'eth0' };
-  const bridge = makeBridge({
-    globals: { document: { documentElement: { dataset: { platform: 'linux' } } } },
-    handler: (command) => (command === scriptRoot + 'machine.sh get' ? jsonResult(machine) : undefined),
-  });
-  assert.deepEqual(await bridge.request('machineGet'), machine);
-  assert.equal((await bridge.request('machineSet', { mode: 'tun' })).ok, true);
-  assert.deepEqual(shellWords(bridge.commands.at(-1)), ['sh', '/data/adb/modules/mihomo-ebpf/scripts/machine.sh', 'set', 'tun']);
-  const count = bridge.commands.length;
-  assertError(await bridge.request('machineSet', { mode: 'tun; reboot' }));
-  assert.equal(bridge.commands.length, count);
-  // 网卡留空表示自动，不能换成手机上的热点网卡
-  assert.equal((await bridge.request('policySet', { ...policy, tethering: true, tethering_interfaces: '' })).ok, true);
-  assert.equal(shellWords(bridge.commands.at(-1))[5], '');
-  const phone = makeBridge();
-  await phone.request('policySet', { ...policy, tethering_interfaces: '' });
-  assert.equal(Buffer.from(shellWords(phone.commands.at(-1))[5], 'base64').toString(), 'ap0,wlan1,rndis0,usb0,bt-pan');
 });

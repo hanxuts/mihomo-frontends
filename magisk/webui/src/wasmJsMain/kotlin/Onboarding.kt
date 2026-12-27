@@ -70,7 +70,7 @@ internal data class SetupSub(val name: String = "", val url: String = "", val ua
 
 internal const val MAX_SETUP_SUBS = 32
 
-/** 内置模板的订阅行：忽略整行为空的行，名称留空时按行号补「订阅N」（避开已有名称）。规则与 LuCI 向导一致。 */
+/** 内置模板的订阅行：忽略整行为空的行，名称留空时按行号补「订阅N」（避开已有名称）。 */
 internal fun setupSubs(rows: List<SetupSub>): List<JsonObject> {
     val kept = rows.map { SetupSub(it.name.trim(), it.url.trim(), it.ua.trim()) }
         .filter { it.name.isNotEmpty() || it.url.isNotEmpty() || it.ua.isNotEmpty() }

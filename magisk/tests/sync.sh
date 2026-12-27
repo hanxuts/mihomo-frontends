@@ -3,7 +3,7 @@
 set -eu
 
 ROOT=$(CDPATH= cd -- "${0%/*}/.." && pwd)
-FIXTURES=$ROOT/../luci/tests/fixtures/share
+FIXTURES=$ROOT/tests/fixtures/share
 TEST_DIR=$(mktemp -d)
 trap 'rm -rf "$TEST_DIR"' EXIT HUP INT TERM
 mkdir -p "$TEST_DIR/module/scripts" "$TEST_DIR/bin" "$TEST_DIR/data/run"

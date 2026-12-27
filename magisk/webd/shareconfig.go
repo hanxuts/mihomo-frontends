@@ -5,7 +5,6 @@ package main
 //
 // 归属按顶层键划分：localKeys 里的键属于设备自己（端口、控制器、eBPF 入站、IPv6 等），导出时去掉、拉取时保留本机的；
 // 其余的键（订阅、节点、策略组、规则、规则集、DNS 上游……）属于共用部分，以远端为准。
-// LuCI 的 share.uc 是同样的规则，两边共用 luci/tests/fixtures/share 里的用例，修改时保持一致。
 
 import (
 	"bytes"

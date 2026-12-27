@@ -1,5 +1,5 @@
-// 单个节点与策略组：分享链接解析、各协议与策略组的表单字段。LuCI 与 Magisk 共用这一份（纯函数，无 I/O）。
-// LuCI 由 luci/scripts/sync-template.sh 包装为 mihomo/proxylink.js；Magisk 构建时原样复制，页面中为 globalThis.mihomoProxyLink。
+// 单个节点与策略组：分享链接解析、各协议与策略组的表单字段（纯函数，无 I/O）。
+// 构建时原样复制到 WebUI 产物，页面中为 globalThis.mihomoProxyLink。
 // 解析得到的是 mihomo 的 proxies 条目；协议细节由内核在保存前的 mihomo -t 校验兜底。
 (function (root, factory) {
   const api = factory();

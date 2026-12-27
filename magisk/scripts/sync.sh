@@ -4,7 +4,6 @@
 #   sync.sh set BASE64_JSON   保存设置
 #   sync.sh export            输出本机配置里可共用的部分
 #   sync.sh run [auto]        同步一次；auto 由 policy.sh 的巡检按计划调用
-#   sync.sh due               到了计划时间才同步（Linux 版由 systemd 定时调用；手机上由 policy.sh 的巡检判断）
 . "${0%/*}/common.sh"
 . "$SCRIPTS/policy-lib.sh"
 
@@ -14,15 +13,7 @@ sync_tool() { "$MODDIR/bin/mihomo-webd" sync -data "$DATA" "$@"; }
 case "$1" in
   status|set|export) sync_tool "$@"; exit $? ;;
   run) ;;
-  due)
-    read -r sync_at 2>/dev/null <"$DATA/sync.next" || exit 0
-    case "$sync_at" in ''|*[!0-9]*) exit 0 ;; esac
-    sync_wait=$((sync_at - $(date +%s)))
-    # 比现在晚一天以上说明系统时钟改过，也算到期
-    if [ "$sync_wait" -gt 0 ] && [ "$sync_wait" -le 90000 ]; then exit 0; fi
-    set -- run auto
-    ;;
-  *) fail '用法: sync.sh status|set|export|run|due' ;;
+  *) fail '用法: sync.sh status|set|export|run' ;;
 esac
 
 ensure_dirs || fail '无法创建运行目录'

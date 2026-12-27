@@ -1,7 +1,0 @@
-[Unit]
-Description=mihomo shared config sync
-After=network-online.target
-
-[Service]
-Type=oneshot
-ExecStart=/bin/sh /opt/mihomo-linux/scripts/sync.sh due

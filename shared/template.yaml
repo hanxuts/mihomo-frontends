@@ -1,7 +1,7 @@
 # ============================================================
 # mihomo 内置模板（适配 liuran001/mihomo：eBPF 入站 + Smart 策略组）
 # 结构来自实际使用中的手机/PC 配置：多机场订阅 → 地区 Smart 组 → 分应用策略组 → mrs 规则集分流。
-# 由 LuCI「向导」与 Magisk 模块向导渲染：以 #@ 开头的行会换成订阅、面板密钥、镜像地址与下联接口，其余原样写入。
+# 由模块向导渲染：以 #@ 开头的行会换成订阅、面板密钥、镜像地址与下联接口，其余原样写入。
 # 渲染结果是普通的 mihomo 配置，之后可以在「订阅」「策略组」「配置文件」等页面继续修改。
 #   - 透明代理：eBPF hybrid，本机流量走 cgroup，下联走 packet_rewrite；国内 IP 在内核直连
 #   - DNS：redir-host，53 端口由 DNS_Hijack 出站接管，国内域名用国内上游，海外走「dns」组
@@ -57,7 +57,7 @@ log-level: warning
 # 路由器上下联流量没有本地进程可查，关掉以省 CPU
 find-process-mode: off
 
-# 外部控制（LuCI 与 zashboard 面板都通过它管理内核）
+# 外部控制（模块网页与 zashboard 面板都通过它管理内核）
 external-controller: 0.0.0.0:9090
 #@secret
 external-ui: ./dashboard

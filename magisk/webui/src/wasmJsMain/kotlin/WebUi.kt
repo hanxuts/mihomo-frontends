@@ -1,6 +1,6 @@
 package mihomo
 
-// 网页管理：mihomo-webd 在局域网 / Tailnet 上提供与这里相同的界面，类似 OpenWrt 的 LuCI。
+// 网页管理：mihomo-webd 在局域网 / Tailnet 上提供与这里相同的界面。
 // 设置保存在 webui.json（webui.sh set），服务会自动重新读取；只有端口与局域网监听变化时才重启服务。
 // Tailnet 访问经内核 tailscale serve 转发到 root 才能连接的 unix socket，开关时同时修改内核配置。
 

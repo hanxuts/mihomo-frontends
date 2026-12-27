@@ -8,7 +8,6 @@ package main
 //	mihomo-webd tailscale -data DIR state DIR|login CTL PATH NAME [SECONDS]
 //	mihomo-webd net       -data DIR netcheck|exitip
 //	mihomo-webd sync      -data DIR status|set|export|download|merge|record   （见 sync.go）
-//	mihomo-webd machine   -data DIR probe|modes|render   （仅 Linux 版，见 linuxhost.go）
 //	mihomo-webd release   -data DIR tag REPO|node REPO ARCH MAJOR   （输出纯文本，供 substore.sh 使用）
 //
 // 网络下载仍交给 curl：CGO 关闭的 Go 程序在 Android 上读不到 /etc/resolv.conf，内核没运行时自己解析域名不可靠；
@@ -132,7 +131,7 @@ func runTool(name string, argv []string) bool {
 		"sync":      syncCommand,
 	}
 	command, isJSON := commands[name]
-	plain := map[string]func(toolEnv, []string) (string, error){"release": releaseCommand, "machine": machineCommand}[name]
+	plain := map[string]func(toolEnv, []string) (string, error){"release": releaseCommand}[name]
 	if !isJSON && plain == nil {
 		return false
 	}
@@ -340,7 +339,7 @@ var downloadFile = func(maxTime int, dest string, urls ...string) error {
 	return errors.New("下载失败")
 }
 
-// builtinMirrors 在所选镜像不通时依次尝试；第一个是默认值。LuCI 的 core.uc、scripts/common.sh 等处各有一份，修改时保持一致
+// builtinMirrors 在所选镜像不通时依次尝试；第一个是默认值。scripts/common.sh 等处各有一份，修改时保持一致
 var builtinMirrors = []string{"https://gh-proxy.com/", "https://gh-proxy.org/", "https://ghproxy.net/"}
 
 // withMirror 返回依次尝试的地址：所选镜像、其余内置镜像、直连；没有设置镜像时只直连

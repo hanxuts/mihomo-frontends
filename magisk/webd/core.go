@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 	"time"
 )
@@ -130,17 +131,10 @@ func coreVersion(path string) string {
 	return line
 }
 
-// runnableCore 要求内核能在本机运行且平台相符：手机上必须是 Android 版（Linux 版不支持按包名绕过）
-func runnableCore(path string) bool {
+// androidCore 要求是能运行的 Android 内核
+func androidCore(path string) bool {
 	out, err := combinedOutput(10*time.Second, path, "-v")
-	return err == nil && strings.Contains(string(out), " "+corePlatform()+" ")
-}
-
-func corePlatform() string {
-	if onLinux() {
-		return "linux"
-	}
-	return "android"
+	return err == nil && strings.Contains(string(out), " android ")
 }
 
 type coreRelease struct {
@@ -151,20 +145,19 @@ func resolveCoreRelease(env toolEnv) (coreRelease, error) {
 	if _, err := curlPath(); err != nil {
 		return coreRelease{}, errors.New("缺少 curl，请安装提供 curl 的模块后重试")
 	}
-	assets := coreAssets()
-	if len(assets) == 0 {
+	asset, ok := assetFor(cpuABI(), runtime.GOARCH)
+	if !ok {
 		return coreRelease{}, errors.New("不支持的架构")
 	}
 	release, err := fetchRelease(env.setting("core_repo", defaultCoreRepo), env.setting("core_tag", ""), env.mirror())
 	if err != nil {
 		return coreRelease{}, errors.New("获取 release 信息失败")
 	}
-	for _, asset := range assets {
-		if address := selectAsset(release, asset); address != "" {
-			return coreRelease{tag: release.TagName, url: address, version: releaseVersion(address, asset)}, nil
-		}
+	address := selectAsset(release, asset)
+	if address == "" {
+		return coreRelease{}, fmt.Errorf("release %s 中没有 %s 架构的内核", release.TagName, asset)
 	}
-	return coreRelease{}, fmt.Errorf("release %s 中没有 %s 架构的内核", release.TagName, assets[0])
+	return coreRelease{tag: release.TagName, url: address, version: releaseVersion(address, asset)}, nil
 }
 
 func coreCommand(env toolEnv, args []string) (obj, error) {
@@ -232,11 +225,8 @@ func coreDownload(env toolEnv, force bool) (obj, error) {
 			return nil, errors.New("解压失败")
 		}
 	}
-	if err := os.Chmod(tmp, 0o755); err != nil || !runnableCore(tmp) {
-		if onLinux() {
-			return nil, errors.New("下载的内核不能在这台机器上运行")
-		}
-		return nil, errors.New("需要可运行的 Android 内核；Linux 内核不支持 Android 包名绕过")
+	if err := os.Chmod(tmp, 0o755); err != nil || !androidCore(tmp) {
+		return nil, errors.New("需要可运行的 Android 内核")
 	}
 	unlock, err := env.lockBackend()
 	if err != nil {
@@ -276,8 +266,8 @@ func coreRollback(env toolEnv) (obj, error) {
 	if info, err := os.Stat(env.binPrev()); err != nil || !info.Mode().IsRegular() {
 		return nil, errors.New("没有可回滚的旧版本")
 	}
-	if !runnableCore(env.binPrev()) {
-		return nil, errors.New("旧版本不能在本机运行，不能回滚")
+	if !androidCore(env.binPrev()) {
+		return nil, errors.New("旧版本不是可运行的 Android 内核，不能回滚")
 	}
 	// 当前与旧版本对调：当前版本成为新的「旧版本」，可以再回滚回来
 	swap := env.binPrev() + ".tmp"

@@ -1,6 +1,6 @@
 'use strict';
 
-// 共享的分享链接解析与节点表单（shared/proxylink.js），LuCI 与 Magisk 共用
+// 分享链接解析与节点表单（shared/proxylink.js），构建时随 WebUI 一起打包
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const L = require('../../shared/proxylink.js');

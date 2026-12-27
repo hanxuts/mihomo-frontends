@@ -262,7 +262,7 @@ func TestCoreCheckDownloadRollback(t *testing.T) {
 		t.Fatal("rollback must swap current and previous")
 	}
 
-	// 镜像在前；Linux 内核不能装
+	// 镜像在前；非 Android 内核不能装
 	settingsPut(env.settings(), "", [2]string{"core_mirror", "https://m/"})
 	payload = gzipBytes(t, "#!/bin/sh\necho 'Mihomo Meta x linux arm64'\n")
 	downloads = nil
@@ -307,7 +307,7 @@ func TestCoreBusyLock(t *testing.T) {
 }
 
 func manifestJSON(code, url, sha string) string {
-	return fmt.Sprintf(`{"version":"V9","versionCode":%s,"zipUrl":"%s","changelog":"https://c","zipSha256":"%s","luci":{"version":"0"}}`, code, url, sha)
+	return fmt.Sprintf(`{"version":"V9","versionCode":%s,"zipUrl":"%s","changelog":"https://c","zipSha256":"%s"}`, code, url, sha)
 }
 
 func TestParseManifest(t *testing.T) {

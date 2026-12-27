@@ -9,10 +9,9 @@ import (
 
 const testHome = "/data/adb/mihomo"
 
-// 与 LuCI 的 test_share.uc 共用同一套用例
 func shareCase(t *testing.T, name, file string) string {
 	t.Helper()
-	data, err := os.ReadFile(filepath.Join("..", "..", "luci", "tests", "fixtures", "share", name, file))
+	data, err := os.ReadFile(filepath.Join("..", "tests", "fixtures", "share", name, file))
 	if err != nil {
 		t.Fatal(err)
 	}
