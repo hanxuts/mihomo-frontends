@@ -1,10 +1,13 @@
 (function (root) {
   'use strict';
 
-  const DATA = '/data/adb/mihomo';
+  // Linux 无界面版（linux/build.sh）打包时在 <html> 上写 data-platform
+  const LINUX = !!root.document && !!root.document.documentElement && !!root.document.documentElement.dataset
+    && root.document.documentElement.dataset.platform === 'linux';
+  const DATA = LINUX ? '/var/lib/mihomo' : '/data/adb/mihomo';
   const CONFIG = DATA + '/config.yaml';
   const SH = 'sh /data/adb/modules/mihomo-ebpf/scripts/';
-  const DEFAULT_INTERFACES = 'ap0,wlan1,rndis0,usb0,bt-pan';
+  const DEFAULT_INTERFACES = LINUX ? '' : 'ap0,wlan1,rndis0,usb0,bt-pan';
   const MAX_CONFIG_BASE64 = 120000;
   const PACKAGE_NAME = /^[a-zA-Z_][a-zA-Z0-9_]*(\.[a-zA-Z_][a-zA-Z0-9_]*)*(?![\s\S])/;
   const callbacks = new Map();
@@ -107,7 +110,7 @@
   }
 
   // 网页管理（mihomo-webd）：没有 ksu 时经同源 api/run 调用脚本子命令；只允许 SCRIPTS 中的脚本，不执行任意 shell。
-  const SCRIPTS = ['apply.sh', 'backup.sh', 'core.sh', 'discovery.sh', 'host.sh', 'mihomo.sh', 'module-update.sh', 'onboarding.sh', 'policy.sh', 'substore.sh', 'tailscale.sh', 'webui.sh'];
+  const SCRIPTS = ['apply.sh', 'backup.sh', 'core.sh', 'discovery.sh', 'host.sh', 'machine.sh', 'mihomo.sh', 'module-update.sh', 'onboarding.sh', 'policy.sh', 'substore.sh', 'sync.sh', 'tailscale.sh', 'webui.sh'];
   const ENV_NAMES = ['MIHOMO_SECRET', 'MIHOMO_API_TIMEOUT'];
 
   function remoteMode() {
@@ -410,7 +413,7 @@
       } else if (marker === '#@ui-url') {
         if (payload.uiUrl) output.push('external-ui-url: ' + JSON.stringify(payload.uiUrl));
       } else if (marker === '#@fake-ip-filter-url') {
-        // 与 LuCI 向导一致：走镜像时直连即可；直连 GitHub 不稳定，没有镜像时经代理下载
+        // 默认用 jsDelivr（国内可直连，与 LuCI 向导一致）；指定 GitHub 原地址时不稳定，经代理下载
         output.push('    url: ' + JSON.stringify(payload.rulesUrl),
           '    proxy: ' + JSON.stringify(/^https:\/\/github\.com\//.test(payload.rulesUrl) ? '节点选择' : 'DIRECT'));
       } else if (marker === '#@lan') {
@@ -791,7 +794,7 @@
       text(payload.tethering_exclude, 'tethering_exclude');
       if (payload.tethering_exclude && payload.tethering_exclude.split(',').some((name) => !/^[A-Za-z0-9_][A-Za-z0-9_.-]{0,14}(?![\s\S])/.test(name))) throw new Error('排除网卡须为逗号分隔的有效网卡名称');
     }
-    if (payload.tethering_interfaces.split(',').some((name) => !/^[A-Za-z0-9_][A-Za-z0-9_.-]{0,14}(?![\s\S])/.test(name))) throw new Error('接口须为逗号分隔的有效网卡名称');
+    if (payload.tethering_interfaces && payload.tethering_interfaces.split(',').some((name) => !/^[A-Za-z0-9_][A-Za-z0-9_.-]{0,14}(?![\s\S])/.test(name))) throw new Error('接口须为逗号分隔的有效网卡名称');
     if (payload.bypass_packages.split('\n').some((name) => name && (!PACKAGE_NAME.test(name) || !name.includes('.')))) throw new Error('包名格式无效');
     if (payload.wifi_ssids.split('\n').some((name) => new TextEncoder().encode(name).length > 32)) throw new Error('SSID 不能超过 32 字节');
   }
@@ -831,7 +834,7 @@
     if (/[\r\n]/.test(payload.secret)) throw new Error('控制器密钥不能包含换行');
     if (!payload.secret) payload.secret = Array.from(root.crypto.getRandomValues(new Uint8Array(12)), (byte) => byte.toString(16).padStart(2, '0')).join('');
     payload.uiUrl = payload.uiUrl === undefined ? 'https://github.com/Zephyruso/zashboard/releases/latest/download/dist.zip' : payload.uiUrl;
-    payload.rulesUrl = payload.rulesUrl === undefined ? 'https://github.com/DustinWin/ruleset_geodata/raw/refs/heads/mihomo-ruleset/fakeip-filter.mrs' : payload.rulesUrl;
+    payload.rulesUrl = payload.rulesUrl === undefined ? 'https://testingcf.jsdelivr.net/gh/DustinWin/ruleset_geodata@refs/heads/mihomo-ruleset/fakeip-filter.mrs' : payload.rulesUrl;
     httpUrl(payload.uiUrl, 'uiUrl', true);
     httpUrl(payload.rulesUrl, 'rulesUrl');
   }
@@ -918,6 +921,10 @@
     b64encode(payload.bypass_packages), payload.wifi_mode, b64encode(payload.wifi_ssids),
     ...(payload.tethering_mode === undefined ? [] : [payload.tethering_mode, b64encode(payload.tethering_exclude)]),
   ], 120000));
+  // 仅 Linux 版：透明代理方式（自动、eBPF、TUN、仅端口）与本机能力
+  register('machineGet', [], noValidation, () => shJson('machine.sh', ['get'], 15000));
+  register('machineSet', ['mode'], (payload) => oneOf(payload.mode, ['auto', 'ebpf', 'tun', 'off'], '代理方式'),
+    (payload) => shJson('machine.sh', ['set', payload.mode], 120000));
   register('controller', ['path', 'method', 'body'], validController, controller);
   register('policySsid', [], noValidation, () => shJson('policy.sh', ['ssid'], 15000));
   register('apps', ['refresh'], (payload) => boolean(payload.refresh, 'refresh', true), (payload) => getInstalledApps(payload.refresh));
@@ -931,7 +938,7 @@
   }));
 
   const engine = () => {
-    if (!root.mihomoConfig) throw new Error('配置引擎未加载，请重新安装完整模块');
+    if (!root.mihomoConfig) throw new Error('配置引擎未加载，请重新安装完整的安装包');
     return root.mihomoConfig;
   };
   register('hostProbe', [], noValidation, () => shJson('host.sh', ['probe'], 20000));
@@ -1129,7 +1136,7 @@
     text(payload.text, 'text');
     if (!payload.text || payload.text.length > 1024) throw new Error('二维码内容须为 1–1024 个字符');
   }, async (payload) => {
-    if (typeof root.qrcode !== 'function') throw new Error('二维码组件未加载，请重新安装完整模块');
+    if (typeof root.qrcode !== 'function') throw new Error('二维码组件未加载，请重新安装完整的安装包');
     const code = root.qrcode(0, 'M');
     code.addData(payload.text, 'Byte');
     code.make();
@@ -1256,7 +1263,7 @@
 
   register('diagnostics', [], noValidation, async () => {
     const [info, status] = await Promise.all([run('host.sh', ['diag'], 30000), readStatus('').catch(() => null)]);
-    const lines = ['# mihomo-ebpf 诊断信息', '时间: ' + new Date().toISOString()];
+    const lines = [LINUX ? '# mihomo Linux 版诊断信息' : '# mihomo-ebpf 诊断信息', '时间: ' + new Date().toISOString()];
     if (status) lines.push('服务: ' + (status.running ? '运行中' : '未运行') + (status.paused ? '（Wi-Fi 条件暂停）' : '') + (status.uptime ? '，已运行 ' + status.uptime + ' 秒' : ''));
     return { ok: true, content: redact(lines.join('\n') + '\n' + String(info.stdout || '')).slice(0, 200000) };
   });
@@ -1323,6 +1330,23 @@
     for (const item of items(collectionsText)) if (item && typeof item.name === 'string') list.push({ kind: 'collection', name: item.name, title: item.displayName || item['display-name'] || item.name, url: link('collection', item.name) });
     return { ok: true, list };
   });
+
+  // 配置同步：从私有仓库取共用配置，与本机设置合并后应用；令牌只写不读
+  const SYNC_HOURS = [1, 3, 6, 12, 24];
+  register('syncStatus', [], noValidation, () => shJson('sync.sh', ['status']));
+  register('syncSet', ['enabled', 'url', 'token', 'clearToken', 'hours'], (payload) => {
+    boolean(payload.enabled, 'enabled');
+    boolean(payload.clearToken, 'clearToken', true);
+    payload.url = text(payload.url, 'url', true);
+    payload.token = text(payload.token, 'token', true);
+    if (payload.url && (!/^https?:\/\/[^\s"'\\]+$/.test(payload.url) || payload.url.length > 2048)) throw new Error('地址须为 https 链接');
+    if (payload.token && !/^[A-Za-z0-9_.~+/=-]{1,512}$/.test(payload.token)) throw new Error('令牌含有无效字符');
+    oneOf(payload.hours, SYNC_HOURS, '同步间隔');
+  }, (payload) => shJson('sync.sh', ['set', b64encode(JSON.stringify({
+    enabled: payload.enabled, url: payload.url, token: payload.token, clear_token: payload.clearToken === true, hours: payload.hours,
+  }))]));
+  register('syncRun', [], noValidation, () => shJson('sync.sh', ['run'], 240000));
+  register('syncExport', [], noValidation, () => shJson('sync.sh', ['export'], 30000));
 
   // 一键更新面板：内核按 external-ui-url 重新下载并解压到 external-ui 目录
   register('dashboardUpgrade', [], noValidation, async () => {

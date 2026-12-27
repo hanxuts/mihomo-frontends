@@ -36,16 +36,19 @@ let sums = C.parse_checksums(
 eq(sums, { 'mihomo-linux-arm64-v1.gz': 'ab' + sprintf('%062d', 0), 'mihomo-linux-amd64-v1-v1.gz': sprintf('%064d', 1) },
 	'解析校验和：转小写、接受二进制标记、忽略非法行、同名取第一条');
 
-let S0 = { repo: 'liuran001/mihomo', tag: 'Prerelease-Alpha', mirror: 'https://ghfast.top/' };
+let S0 = { repo: 'liuran001/mihomo', tag: 'Prerelease-Alpha', mirror: 'https://gh-proxy.com/' };
 eq(C.release_url(S0, 'version.txt'), 'https://github.com/liuran001/mihomo/releases/download/Prerelease-Alpha/version.txt', '发布地址');
 eq(C.release_url(S0, 'version.txt', 'file:///r/'), 'file:///r/version.txt', '指定发布目录时直接拼接');
 let names = (list) => map(list, (r) => r.name);
-eq(names(C.routes(S0, 7890)), ['proxy', 'mirror'], '服务运行时先走本机代理，再走镜像');
+eq(names(C.routes(S0, 7890)), ['proxy', 'mirror', 'mirror', 'mirror', 'direct'], '服务运行时先走本机代理，再走镜像与备用镜像，最后直连');
 eq(C.routes(S0, 7890)[0].args, ['-x', 'http://127.0.0.1:7890'], '代理参数');
-eq(names(C.routes(S0, null)), ['mirror'], '服务未运行时只走镜像');
+eq(names(C.routes(S0, null)), ['mirror', 'mirror', 'mirror', 'direct'], '服务未运行时走镜像与备用镜像，最后直连');
 eq(names(C.routes({ ...S0, mirror: '' }, null)), ['direct'], '没有镜像时直连');
 eq(names(C.routes({ ...S0, mirror: '' }, 7890)), ['proxy', 'direct'], '没有镜像时代理失败再直连');
-eq(C.routes(S0, null)[0].prefix, 'https://ghfast.top/', '镜像前缀');
+eq(C.routes(S0, null)[0].prefix, 'https://gh-proxy.com/', '镜像前缀');
+eq(map(C.routes({ ...S0, mirror: 'https://m.example/gh/' }, null), (r) => r.prefix), ['https://m.example/gh/', ...C.MIRRORS, ''], '自选镜像在前，内置镜像备用');
+eq(map(C.routes({ ...S0, mirror: C.MIRRORS[1] }, null), (r) => r.prefix), [C.MIRRORS[1], C.MIRRORS[0], C.MIRRORS[2], ''], '所选的内置镜像不重复');
+eq(C.routes({ ...S0, mirror: 'https://m.example:8443/gh/' }, null)[0].label, '镜像 m.example:8443', '线路名称带镜像主机');
 eq(C.routes(S0, null)[0].args, ['--noproxy', '*'], '镜像线路忽略环境里的代理变量');
 eq(C.routes({ ...S0, mirror: '' }, null)[0].args, ['--noproxy', '*'], '直连线路忽略环境里的代理变量');
 
@@ -55,7 +58,7 @@ eq(C.parse_version(''), null, '空输出');
 /* ---------- 设置 ---------- */
 
 let s = C.settings();
-eq(s, { repo: 'liuran001/mihomo', tag: 'Prerelease-Alpha', mirror: 'https://ghfast.top/' }, '没有 UCI 时用默认值');
+eq(s, { repo: 'liuran001/mihomo', tag: 'Prerelease-Alpha', mirror: 'https://gh-proxy.com/' }, '没有 UCI 时用默认值');
 ok(!C.settings_set({ repo: 'a/b c', tag: 'x', mirror: '' }).ok, '拒绝非法仓库');
 ok(!C.settings_set({ repo: 'a/b', tag: 'x/y', mirror: '' }).ok, '拒绝非法标签');
 ok(!C.settings_set({ repo: 'a/b', tag: 'x', mirror: 'ftp://m/' }).ok, '拒绝非法镜像');
@@ -79,6 +82,9 @@ r = C.fetch('file://' + REL + '/missing.txt', out, {
 	routes: [{ name: 'mirror', label: '镜像', prefix: '', args: [] }, ...direct] });
 ok(!r.ok && fs.stat(out) == null, '两条线路都失败时报错且不留文件');
 ok(index(r.error, '镜像') >= 0 && index(r.error, '直连') >= 0, '错误信息列出每条线路', r.error);
+r = C.fetch('file://' + REL + '/hello.txt', out, { quick: true, routes: [
+	{ name: 'mirror', label: '镜像', prefix: 'http://127.0.0.1:1/', args: ['--noproxy', '*'] }, ...direct] });
+eq([r.ok, r.route, fs.readfile(out)], [true, 'direct', 'hi\n'], '镜像不通时换下一条线路');
 r = C.fetch('https://user:pass@127.0.0.1:1/secret-path?token=abc', out, { routes: direct });
 ok(!r.ok && index(r.error, 'token=abc') < 0 && index(r.error, 'secret-path') < 0, '错误信息不含地址', r.error);
 

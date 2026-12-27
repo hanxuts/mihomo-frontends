@@ -168,7 +168,7 @@ function makeBridge(options = {}) {
   bridge.opened = [];
   bridge.context = vm.createContext(sandbox);
   vm.runInContext(source, bridge.context, { filename: 'backend.js' });
-  assert.equal('document' in bridge.context, false, 'the backend must load without a DOM');
+  if (!options.globals?.document) assert.equal('document' in bridge.context, false, 'the backend must load without a DOM');
   assert.equal('process' in bridge.context, false);
   assert.equal('require' in bridge.context, false);
   return bridge;
@@ -257,6 +257,7 @@ test('every operation rejects unknown parameters before executing or fetching', 
     'status', 'coreGetSet', 'coreUpdate', 'coreCheck', 'coreRollback', 'backups', 'policyGet', 'discoveryInterfaces', 'netCheck', 'exitIp',
     'service', 'coreInfo', 'coreSet', 'configRead', 'validate', 'apply', 'backupDel', 'backupRestore',
     'backupRead', 'logs', 'policySet', 'controller', 'template', 'apps', 'appIcon', 'moduleCheck', 'moduleCurrent', 'moduleUpgrade',
+    'syncStatus', 'syncSet', 'syncRun', 'syncExport',
   ]) {
     assertError(await bridge.request(operation, { command: 'id' }), /不支持的参数/);
     assertError(await bridge.raw(operation, '{"__proto__":{"command":"id"}}'), /不支持的参数/);
@@ -556,6 +557,29 @@ test('coreSet quotes tag and mirror literally and maps empty settings to reset s
   assertClean(bridge);
 });
 
+test('config sync settings travel as base64 JSON and are validated before any command runs', async () => {
+  const bridge = makeBridge();
+  const script = '/data/adb/modules/mihomo-ebpf/scripts/sync.sh';
+  const settings = { enabled: true, url: 'https://github.com/me/conf', token: 'github_pat_abc123', hours: 6 };
+  assert.equal((await bridge.request('syncSet', settings)).ok, true);
+  const words = shellWords(bridge.commands[0]);
+  assert.deepEqual(words.slice(0, 3), ['sh', script, 'set']);
+  assert.ok(!bridge.commands[0].includes('github_pat_abc123'), 'the token is not readable in the command');
+  assert.deepEqual(JSON.parse(Buffer.from(words[3], 'base64').toString()),
+    { enabled: true, url: settings.url, token: settings.token, clear_token: false, hours: 6 });
+  for (const [operation, action] of [['syncStatus', 'status'], ['syncRun', 'run'], ['syncExport', 'export']]) {
+    assert.equal((await bridge.request(operation)).ok, true);
+    assert.deepEqual(shellWords(bridge.commands.at(-1)), ['sh', script, action]);
+  }
+  const count = bridge.commands.length;
+  for (const bad of [
+    { url: 'file:///etc/passwd' }, { url: 'https://a b' }, { url: 'https://a/' + 'x'.repeat(2048) },
+    { token: 'a b' }, { token: "a'b" }, { token: 'a\nb' }, { hours: 0 }, { hours: 5 }, { enabled: 'yes' }, { clearToken: 1 },
+  ]) assertError(await bridge.request('syncSet', { ...settings, ...bad }));
+  assert.equal(bridge.commands.length, count);
+  assertClean(bridge);
+});
+
 test('backup operations use named script actions and preserve literal backup filenames', async () => {
   const bridge = makeBridge();
   for (const [operation, action] of [['backupDel', 'delete'], ['backupRestore', 'restore']]) {
@@ -789,7 +813,7 @@ test('template uses the actual bundled template via relative fetch with secure d
     assert.match(content, /^  type: smart$/m);
     assert.ok(content.includes('    url: "https://example.com/subscription"'));
     assert.ok(content.includes('external-ui-url: "https://github.com/Zephyruso/zashboard/releases/latest/download/dist.zip"'));
-    assert.ok(content.includes('https://github.com/DustinWin/ruleset_geodata/raw/refs/heads/mihomo-ruleset/fakeip-filter.mrs'));
+    assert.ok(content.includes('https://testingcf.jsdelivr.net/gh/DustinWin/ruleset_geodata@refs/heads/mihomo-ruleset/fakeip-filter.mrs"\n    proxy: "DIRECT"'));
     assert.doesNotMatch(content, /^\s*#@(providers|use|secret|ui-url|fake-ip-filter-url|lan)\s*$/m);
     const secret = /^secret: "([a-f0-9]{24})"$/m.exec(content);
     assert.ok(secret);
@@ -815,8 +839,8 @@ test('template escapes YAML-sensitive fields and supports explicit secret, UI an
   assert.ok(response.content.includes('secret: ' + JSON.stringify(secret)));
   assert.ok(response.content.includes('    url: "https://rules.example/fakeip.mrs"'));
   assert.ok(response.content.includes('    url: "https://rules.example/fakeip.mrs"\n    proxy: "DIRECT"'), '经镜像下载规则集时直连');
-  const direct = await bridge.request('template', { subscriptions: [subscription], secret, uiUrl: '' });
-  assert.ok(direct.content.includes('fakeip-filter.mrs"\n    proxy: "节点选择"'), '直连 GitHub 时经代理下载规则集（与 LuCI 一致）');
+  const direct = await bridge.request('template', { subscriptions: [subscription], secret, uiUrl: '', rulesUrl: 'https://github.com/DustinWin/ruleset_geodata/raw/refs/heads/mihomo-ruleset/fakeip-filter.mrs' });
+  assert.ok(direct.content.includes('fakeip-filter.mrs"\n    proxy: "节点选择"'), '直连 GitHub 时经代理下载规则集');
   assert.doesNotMatch(response.content, /^external-ui-url:/m);
   assertClean(bridge);
 });
@@ -1745,4 +1769,24 @@ test('screen settings and stop use the authenticated enhanced action channel', a
   assertError(await remote.request('enhanced', { action: 'scrcpy-set', payload: { executable: '/bin/sh' } }));
   assert.equal(remote.fetches.length, requests);
   assertClean(remote);
+});
+
+test('Linux 版：代理方式、数据目录与网关网卡', async () => {
+  const machine = { ok: true, kernel: '6.1.0', ebpf: true, ebpf_reason: '', tun: true, mode: 'auto', active: 'ebpf', nft: true, gateway: false, gateway_interfaces: '', upstream: 'eth0' };
+  const bridge = makeBridge({
+    globals: { document: { documentElement: { dataset: { platform: 'linux' } } } },
+    handler: (command) => (command === scriptRoot + 'machine.sh get' ? jsonResult(machine) : undefined),
+  });
+  assert.deepEqual(await bridge.request('machineGet'), machine);
+  assert.equal((await bridge.request('machineSet', { mode: 'tun' })).ok, true);
+  assert.deepEqual(shellWords(bridge.commands.at(-1)), ['sh', '/data/adb/modules/mihomo-ebpf/scripts/machine.sh', 'set', 'tun']);
+  const count = bridge.commands.length;
+  assertError(await bridge.request('machineSet', { mode: 'tun; reboot' }));
+  assert.equal(bridge.commands.length, count);
+  // 网卡留空表示自动，不能换成手机上的热点网卡
+  assert.equal((await bridge.request('policySet', { ...policy, tethering: true, tethering_interfaces: '' })).ok, true);
+  assert.equal(shellWords(bridge.commands.at(-1))[5], '');
+  const phone = makeBridge();
+  await phone.request('policySet', { ...policy, tethering_interfaces: '' });
+  assert.equal(Buffer.from(shellWords(phone.commands.at(-1))[5], 'base64').toString(), 'ap0,wlan1,rndis0,usb0,bt-pan');
 });

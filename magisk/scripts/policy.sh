@@ -120,6 +120,13 @@ case "$1" in
     woken=0
     # Wi-Fi 变化事件：系统 ip 的 monitor 阻塞在 netlink 上（不定时唤醒），wlan 网卡的连接 / 断开 / 换地址时
     # 给巡检循环发 USR1，打断它的 sleep 立即检查。拿不到 ip monitor 时退回 10 秒轮询。
+    # 配置同步到期：未开启时没有 sync.next。时间比现在晚一天以上说明系统时钟改过，也算到期
+    sync_due() {
+      [ -f "$DATA/sync.next" ] && read -r sync_at <"$DATA/sync.next" || return 1
+      case "$sync_at" in ''|*[!0-9]*) return 1 ;; esac
+      sync_wait=$((sync_at - $(date +%s)))
+      [ "$sync_wait" -le 0 ] || [ "$sync_wait" -gt 90000 ]
+    }
     monitor_alive() { [ -n "$monitor_ip" ] && kill -0 "$monitor_ip" 2>/dev/null && kill -0 "$monitor_reader" 2>/dev/null; }
     monitor_stop() {
       [ -n "$monitor_ip" ] && kill "$monitor_ip" "$monitor_reader" 2>/dev/null
@@ -151,6 +158,9 @@ case "$1" in
       woken=0
       (exec 8>&-; sh "$SCRIPTS/policy.sh" tick)
       module_enabled || exit 0
+      if sync_due; then
+        (exec 8>&-; tool setsid sh "$SCRIPTS/sync.sh" run auto </dev/null >>"$RUN_DIR/boot.log" 2>&1) &
+      fi
       # 巡检兜底发现内核意外退出、模块被禁用；Wi-Fi 切换靠上面的事件，事件不可用时才 10 秒轮询。sleep 不会唤醒休眠中的设备。
       policy_interval=30
       if grep -Eq '^wifi_mode=(only|exclude)$' "$SETTINGS" 2>/dev/null; then

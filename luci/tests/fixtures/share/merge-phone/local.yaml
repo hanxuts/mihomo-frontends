@@ -1,0 +1,36 @@
+mixed-port: 7890
+allow-lan: false
+ipv6: false
+external-controller: 127.0.0.1:9090
+secret: "0123"
+proxy-providers:
+  旧订阅:
+    type: http
+    path: ./proxy_provider/old.yaml
+    url: "https://sub.example.com/old"
+proxies:
+  - {name: DNS_Hijack, type: dns}
+  - name: TS
+    type: tailscale
+    hostname: my-phone
+    state-dir: ts-phone
+    udp: true
+dns:
+  enable: true
+  listen: 127.0.0.1:1053
+  nameserver: [119.29.29.29]
+# 本机入站
+listeners:
+  - name: ebpf-in
+    type: ebpf
+    network: [tcp, udp]
+    bypass-rule-set: [CN-IP, 已删除的规则集, ads]
+    local:
+      data-plane: tc
+      ipv6: false
+    shared:
+      data-plane: packet_rewrite
+      bypass-rule-set: [已删除的规则集]
+rules:
+  - MATCH,DIRECT
+log-level: warning

@@ -1,0 +1,60 @@
+# mihomo 共用配置：不含端口、面板密钥、入站等本机设置。含有订阅地址，只能放在私有仓库。
+
+# 订阅公共设置
+p: &p
+  type: http
+  interval: 3600 # 每小时更新
+  health-check: {enable: true, url: https://cp.cloudflare.com, interval: 300}
+rd: &rd {type: http, behavior: domain, format: mrs, interval: 86400}
+
+proxy-providers:
+  甲:
+    <<: *p
+    path: ./proxy_provider/甲.yaml
+    url: "https://sub.example.com/a?token=new"
+    override: {additional-prefix: "[甲] "}
+
+# 别人的端口，不该覆盖本机
+mixed-port: 1111
+ipv6: true
+mode: global
+
+proxies:
+  - {name: DNS_Hijack, type: dns}
+  - name: TS
+    type: tailscale
+    hostname: other-device
+    state-dir: other-state
+    accept-routes: true
+
+proxy-groups:
+  # 手动选择
+  - name: 🚀 节点选择
+    type: select
+    use: [甲]
+    proxies: [DIRECT]
+
+rule-providers:
+  ads:
+    <<: *rd
+    path: ./rule_provider/ads.mrs
+    url: https://ghfast.top/https://github.com/example/rules/raw/ads.mrs
+  CN-IP:
+    <<: *rd
+    behavior: ipcidr
+    path: ./rule_provider/cn-ip.mrs
+    url: https://gh-proxy.com/https://github.com/example/rules/raw/cn-ip.mrs
+
+dns:
+  enable: true
+  ipv6: true
+  listen: 0.0.0.0:53
+  enhanced-mode: redir-host
+  nameserver: [223.5.5.5]
+
+rules:
+  - DST-PORT,53,DNS_Hijack
+  - IP-CIDR,100.64.0.0/10,TS,no-resolve
+  - RULE-SET,ads,REJECT
+  - RULE-SET,CN-IP,DIRECT
+  - MATCH,🚀 节点选择

@@ -133,6 +133,9 @@ ebpf_ready_once() {
   printf '%s' "$ready" | grep -Eq '"inbounds"[[:space:]]*:[[:space:]]*\[[[:space:]]*\{'
 }
 
+# 热重载成功后还要做的事（Linux 版在这里重设转发规则）
+after_reload() { :; }
+
 # 让运行中的内核重新读取 $RUNTIME（PUT /configs?force=true），不重启进程。
 # 节点、规则、DNS、监听器（含 eBPF 入站）都会按新配置重建；之后确认 eBPF 入站重新就绪。
 reload_core() {
@@ -149,7 +152,7 @@ reload_core() {
   reload_wait=0
   while [ "$reload_wait" -lt "$START_TIMEOUT" ]; do
     pid_alive || { echo '重载后内核进程退出' >&2; return 1; }
-    ebpf_ready_once && return 0
+    ebpf_ready_once && { after_reload; return $?; }
     reload_wait=$((reload_wait + 1))
     sleep 1
   done
@@ -315,3 +318,5 @@ apply_config_file() {
     return 1
   fi
 }
+
+[ "$PLATFORM" != linux ] || . "$SCRIPTS/linux-policy.sh"

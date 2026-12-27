@@ -61,3 +61,5 @@ webd_start() {
   echo "网页管理服务未能启动，见 $WEBD_LOG：$(tail -n 2 "$WEBD_LOG" 2>/dev/null | tr '\n' ' ')" >&2
   return 1
 }
+
+[ "$PLATFORM" != linux ] || . "$SCRIPTS/linux-webui.sh"

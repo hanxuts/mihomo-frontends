@@ -209,6 +209,8 @@ func setPassword(path, encoded string) error {
 	})
 }
 
+var tunRange = netip.MustParsePrefix("198.18.0.0/15")
+
 // localAddrs 列出非回环的 IPv4 与全局 IPv6 地址，供设置页显示访问链接。
 func localAddrs() []map[string]string {
 	list := []map[string]string{}
@@ -230,6 +232,10 @@ func localAddrs() []map[string]string {
 				continue
 			}
 			ip := prefix.Addr().Unmap()
+			// TUN 网卡的地址，从别处打不开
+			if tunRange.Contains(ip) {
+				continue
+			}
 			if ip.IsLinkLocalUnicast() || ip.IsLoopback() || (ip.Is6() && !ip.IsGlobalUnicast()) {
 				continue
 			}

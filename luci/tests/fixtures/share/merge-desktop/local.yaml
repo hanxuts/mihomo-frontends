@@ -1,0 +1,9 @@
+external-controller: 0.0.0.0:9090
+secret: abc
+listeners:
+  - name: ebpf-in
+    type: ebpf
+    mode: hybrid
+    shared: {interface: [br-lan]}
+dns: {enable: true, listen: "0.0.0.0:1053", ipv6: true, nameserver: [1.1.1.1]}
+rules: ["MATCH,DIRECT"]

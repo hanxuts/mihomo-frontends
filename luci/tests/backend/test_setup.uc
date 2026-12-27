@@ -9,9 +9,9 @@ import * as Y from 'mihomo.yaml';
 import { ok, eq, done } from 'lib';
 
 const T = '/tmp/mlt';
-const MIRROR = 'https://ghfast.top/';
+const MIRROR = 'https://gh-proxy.com/';
 const UI = 'https://github.com/Zephyruso/zashboard/releases/latest/download/dist.zip';
-const FIP = 'https://github.com/DustinWin/ruleset_geodata/raw/refs/heads/mihomo-ruleset/fakeip-filter.mrs';
+const FIP = 'https://testingcf.jsdelivr.net/gh/DustinWin/ruleset_geodata@refs/heads/mihomo-ruleset/fakeip-filter.mrs';
 
 let seq = 0;
 // 把文本写到临时文件并用 yq 解析（展开锚点）
@@ -64,14 +64,14 @@ eq(x.listeners[0].shared.interface, ['br-lan', 'eth1'], '下联接口');
 eq([x.listeners[0].type, x.listeners[0].mode], ['ebpf', 'hybrid'], 'eBPF hybrid 入站');
 eq(x.secret, 'abc123', '面板密钥');
 eq(x['external-ui-url'], MIRROR + UI, '面板地址走镜像');
-eq([x['rule-providers']['Fake-IP-Filter'].url, x['rule-providers']['Fake-IP-Filter'].proxy], [MIRROR + FIP, 'DIRECT'],
+eq([x['rule-providers']['Fake-IP-Filter'].url, x['rule-providers']['Fake-IP-Filter'].proxy], [FIP, 'DIRECT'],
 	'Fake-IP 规则集走镜像直连');
 eq(x.rules[0], 'DST-PORT,53,DNS_Hijack', '首条规则接管 DNS');
 
 r = SU.render({ subs: [SUB_A], lan: ['br-lan'], mirror: '' });
 x = parse(r.content);
 eq([x['external-ui-url'], x['rule-providers']['Fake-IP-Filter'].url, x['rule-providers']['Fake-IP-Filter'].proxy],
-	[UI, FIP, '节点选择'], '镜像为空时用 GitHub 原地址，规则集走代理');
+	[UI, FIP, 'DIRECT'], '镜像为空时面板用 GitHub 原地址，规则集仍走 jsDelivr');
 ok(match(x.secret, /^[0-9a-f]{32}$/), '未填密钥时随机生成 32 位十六进制', x.secret);
 r = SU.render({ subs: [SUB_A], lan: ['br-lan'], mirror: 'https://mirror.example/gh' });
 eq(parse(r.content)['external-ui-url'], 'https://mirror.example/gh/' + UI, '镜像前缀补全末尾斜杠');
@@ -107,7 +107,7 @@ const BASE = 'mixed-port: 17890\nexternal-controller: 0.0.0.0:19090\nsecret: s3\
 	'dns:\n  enable: true\n  listen: 0.0.0.0:1053\n' +
 	'proxies:\n  - {name: DNS_Hijack, type: dns}\n  - {name: dummy, type: socks5, server: 127.0.0.1, port: 1}\n' +
 	'rules:\n  - DST-PORT,53,DNS_Hijack\n  - MATCH,DIRECT\n' +
-	'listeners:\n  - {name: ebpf-in, type: ebpf, mode: local, network: [tcp, udp]}\n';
+	'listeners:\n  - {name: ebpf-in, type: ebpf, mode: hybrid, network: [tcp, udp], shared: {interface: [br-lan]}}\n';
 const AF = P.RUN_DIR + '/adapt.yaml';
 const AARGS = { lan: ['eth9'], secret: 'gen-secret', mirror: MIRROR, host: { ipv6: true, mem_mb: 4096 } };
 
@@ -137,13 +137,23 @@ let a = adapt(BASE);
 eq([a.r.ok, a.r.adapted], [true, []], '齐全的配置不需要补全', a.r);
 eq(a.text, BASE, '齐全的配置逐字节不变');
 
+// 从手机带来的配置：只代理本机，规则集用了失效的镜像
+let phone = replace(BASE, 'mode: hybrid, network: [tcp, udp], shared: {interface: [br-lan]}', 'mode: local, network: [tcp, udp]') +
+	'rule-providers:\n  a: {type: http, behavior: domain, format: mrs, url: "https://ghfast.top/https://github.com/x/a.mrs"}\n  b: {type: http, behavior: domain, format: mrs, url: "https://example.com/b.mrs"}\n';
+a = adapt(phone);
+eq(map(a.r.changes, (c) => [c.id, c.optional]), [['ebpf-lan', true], ['mirror', true]], '下联接口与失效镜像都是可选项', a.r);
+eq([a.x.listeners[0].mode, a.x.listeners[0].shared.interface], ['hybrid', AARGS.lan], '加入下联接口');
+eq([a.x['rule-providers'].a.url, a.x['rule-providers'].b.url], ['https://gh-proxy.com/https://github.com/x/a.mrs', 'https://example.com/b.mrs'], '只替换失效镜像');
+eq(adapt(phone, { ...AARGS, skip: ['ebpf-lan', 'mirror'] }).text, phone, '跳过后不变');
+eq(adapt(phone, { ...AARGS, lan: [], skip: ['mirror'] }).text, phone, '没有选下联接口时不提示');
+
 // 与模块向导一致的可选优化
 let bare = 'mixed-port: 17890\nexternal-controller: 0.0.0.0:19090\nsecret: s3\nexternal-ui: ./dashboard\nipv6: true\n' +
 	'tun:\n  enable: false\n' +
 	'dns:\n  enable: true\n  listen: 0.0.0.0:1053\n  ipv6: true\n' +
 	'proxies:\n  - {name: DNS_Hijack, type: dns}\n' +
 	'rules:\n  - DST-PORT,53,DNS_Hijack\n  - GEOSITE,cn,DIRECT\n  - MATCH,DIRECT\n' +
-	'listeners:\n  - {name: ebpf-in, type: ebpf, mode: local, network: [tcp, udp]}\n';
+	'listeners:\n  - {name: ebpf-in, type: ebpf, mode: hybrid, network: [tcp, udp], shared: {interface: [br-lan]}}\n';
 a = adapt(bare, { ...AARGS, host: { ipv6: false, mem_mb: 256 } });
 let oids = map(filter(a.r.changes ?? [], (c) => c.applied), (c) => c.id);
 eq(sort(oids), sort(['ipv6', 'geox', 'geodata', 'process', 'log', 'tcp', 'profile', 'sniffer']), '补全全部优化项', a.r);
@@ -251,11 +261,11 @@ eq([length(a.x.proxies), a.x.rules], [2, ['DST-PORT,53,DNS_Hijack', 'MATCH,DIREC
 a = adapt(replace(BASE, '  - DST-PORT,53,DNS_Hijack\n', '  - DST-PORT,53,DIRECT\n'));
 eq(a.x.rules[0], 'DST-PORT,53,DNS_Hijack', '53 端口规则指向别处时在最前面补上');
 
-a = adapt(replace(BASE, '{name: ebpf-in, type: ebpf, mode: local, network: [tcp, udp]}',
+a = adapt(replace(BASE, '{name: ebpf-in, type: ebpf, mode: hybrid, network: [tcp, udp], shared: {interface: [br-lan]}}',
 	'{name: ebpf-in, type: ebpf, mode: local, network: [tcp, udp], dns-mode: hijack, local: {data-plane: cgroup}}'));
 eq([a.r.ok, a.x.listeners[0]['dns-mode'], a.x.listeners[0].local['dns-mode'], ch(a.r, 'ebpf')?.title], [true, null, 'hijack', '规范 eBPF 入站'],
 	'eBPF 旧写法展开到 local', a.r);
-a = adapt(replace(replace(BASE, '{name: ebpf-in, type: ebpf, mode: local, network: [tcp, udp]}',
+a = adapt(replace(replace(BASE, '{name: ebpf-in, type: ebpf, mode: hybrid, network: [tcp, udp], shared: {interface: [br-lan]}}',
 	'{name: ebpf-in, type: ebpf, mode: local, network: [tcp, udp], local: {data-plane: cgroup}}'),
 	'  - {name: dummy,', '  - {name: ts, type: tailscale}\n  - {name: dummy,'));
 eq(a.x.listeners[0].local['bypass-exclude'], ['100.64.0.0/10', 'fd7a:115c:a1e0::/48'], '有 Tailscale 时补 Tailnet 的 bypass-exclude', a.r);

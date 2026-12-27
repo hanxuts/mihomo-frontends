@@ -1,0 +1,40 @@
+# 端口
+mixed-port: 7890
+#secret: old-secret-in-comment
+# 面板
+external-controller: 127.0.0.1:9090
+external-ui-url: https://example.com/ui.zip
+secret: my-secret # 不能带出去
+ipv6: false
+mode: rule
+
+# 订阅
+p: &p {type: http, interval: 3600}
+proxy-providers:
+  甲:
+    <<: *p
+    path: @HOME@/proxy_provider/甲.yaml # 绝对路径
+    url: https://sub.example.com/a
+  乙:
+    <<: *p
+    path: ./proxy_provider/乙.yaml
+    url: https://sub.example.com/b
+proxies:
+  - name: TS
+    type: tailscale
+    hostname: my-phone
+    auth-key: tskey-fake
+    state-dir: ts
+    exit-node: home
+    serve: [{port: 1}]
+  - {name: 🇭🇰 香港, type: socks5, server: 192.0.2.1, port: 1}
+listeners:
+  - {name: ebpf-in, type: ebpf}
+
+dns:
+  enable: true
+  listen: 127.0.0.1:1053
+  ipv6: false
+  nameserver: [223.5.5.5] # 国内
+rules:
+  - MATCH,DIRECT

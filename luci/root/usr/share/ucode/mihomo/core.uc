@@ -1,7 +1,7 @@
 'use strict';
 
 // 内核（mihomo-ebpf 二进制）的安装、检查更新、更新与回滚。
-// 下载线路：服务运行时先经它的 mixed-port 走代理，再走镜像前缀（为空时直连）；一律用 checksums.txt 校验 sha256。
+// 下载线路：服务运行时先经它的 mixed-port 走代理，再走镜像前缀（不通时换备用镜像），最后直连；一律用 checksums.txt 校验 sha256。
 import * as fs from 'fs';
 import * as uci from 'uci';
 import * as P from 'mihomo.paths';
@@ -9,7 +9,10 @@ import * as U from 'mihomo.util';
 import * as Y from 'mihomo.yaml';
 import * as S from 'mihomo.service';
 
-const DEFAULTS = { repo: 'liuran001/mihomo', tag: 'Prerelease-Alpha', mirror: 'https://ghfast.top/' };
+// 内置镜像：第一个是默认值，其余在所选镜像不通时依次尝试。模块（webd/tools.go、scripts/common.sh）、
+// scripts/install.sh 与 substore-install 里各有一份，修改时保持一致
+const MIRRORS = ['https://gh-proxy.com/', 'https://gh-proxy.org/', 'https://ghproxy.net/'];
+const DEFAULTS = { repo: 'liuran001/mihomo', tag: 'Prerelease-Alpha', mirror: MIRRORS[0] };
 const VERSION_RE = regexp('^[A-Za-z0-9._-]{1,64}$');
 const REPO_RE = regexp('^[A-Za-z0-9_.-]{1,64}/[A-Za-z0-9_.-]{1,100}$');
 const TAG_RE = regexp('^[A-Za-z0-9._-]{1,64}$');
@@ -69,9 +72,9 @@ function routes(s, proxy_port) {
 	if (proxy_port)
 		push(list, { name: 'proxy', label: '本机代理', prefix: '', args: ['-x', 'http://127.0.0.1:' + proxy_port] });
 	if (s.mirror)
-		push(list, { name: 'mirror', label: '镜像', prefix: s.mirror, args: ['--noproxy', '*'] });
-	else
-		push(list, { name: 'direct', label: '直连', prefix: '', args: ['--noproxy', '*'] });
+		for (let m in [s.mirror, ...filter(MIRRORS, (b) => b != s.mirror)])
+			push(list, { name: 'mirror', label: '镜像 ' + replace(m, /^https?:\/\/([^\/]+).*$/, '$1'), prefix: m, args: ['--noproxy', '*'] });
+	push(list, { name: 'direct', label: '直连', prefix: '', args: ['--noproxy', '*'] });
 	return list;
 }
 
@@ -180,17 +183,19 @@ function curl_error(r) {
 }
 
 // 依次尝试各条线路下载 url 到 out；opts.routes 指定线路（默认按当前设置计算），opts.args 是附加的 curl 参数（如 User-Agent）。
-// 超时：opts.big 用于内核文件；opts.quick 用于同步 rpc 里的小文件（两条线路合计不超过约 16 秒，低于 LuCI 的 rpc 超时）
+// 超时：opts.big 用于内核文件，速度过低时提前换线路；opts.quick 用于同步 rpc 里的小文件，全部线路合计不超过约 16 秒
+// （低于 LuCI 的 rpc 超时）：每条线路给后面的各留 2 秒
 function fetch(url, out, opts) {
 	opts ??= {};
 	let list = opts.routes ?? routes(settings(), proxy_port());
 	let extra = join(' ', map(opts.args ?? [], U.shq));
 	// max_time：在 RPC 里同步下载时限制每条线路的总时长，避免超过 LuCI 的调用超时
-	let timing = opts.big ? '--connect-timeout 10 --max-time 600 --retry 1'
-		: opts.quick ? '--connect-timeout 5 --max-time 8'
+	let timing = opts.big ? '--connect-timeout 10 --max-time 600 --speed-limit 1024 --speed-time 30 --retry 1'
 		: opts.max_time ? sprintf('--connect-timeout 5 --max-time %d', opts.max_time) : '--connect-timeout 10 --max-time 30 --retry 1';
-	let errs = [];
+	let errs = [], started = time(), left = length(list);
 	for (let r in list) {
+		if (opts.quick)
+			timing = sprintf('--connect-timeout 4 --max-time %d', min(8, max(2, 16 - (time() - started) - 2 * --left)));
 		fs.unlink(out);
 		let cmd = sprintf('%s -fsSL %s %s %s -o %s %s',
 			U.shq(P.CURL), timing, join(' ', map(r.args, U.shq)), extra, U.shq(out), U.shq(r.prefix + url));
@@ -392,6 +397,6 @@ function job_rollback(ctx) {
 	return finish('done', { version: S.version(), restarted: was_running });
 }
 
-export { DEFAULTS, asset_for, valid_version, parse_checksums, release_url, routes, parse_version, norm_mirror, settings, settings_set,
+export { DEFAULTS, MIRRORS, asset_for, valid_version, parse_checksums, release_url, routes, parse_version, norm_mirror, settings, settings_set,
 	asset, proxy_port, sha256,
 	fetch, info, check, job_update, job_rollback };

@@ -1,0 +1,7 @@
+listeners:
+  - {name: x, type: mixed, port: 1, users: &list [DIRECT, REJECT]}
+base: &base {type: select, proxies: *list}
+proxy-groups:
+  - {<<: *base, name: G}
+  - {name: H, <<: *base, type: fallback}
+rules: ["MATCH,G"]

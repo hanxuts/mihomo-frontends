@@ -62,8 +62,10 @@ if [ ! -f "$SETTINGS" ]; then
   ui_print "- 写入默认设置：开机自启、GitHub 下载镜像"
   : >"$SETTINGS"
 fi
+# 原来的默认镜像 ghfast.top 已停止服务，换成现在的默认镜像；用户自己填的其它镜像不动
+sed -i 's#^core_mirror=https://ghfast\.top/*$#core_mirror=https://gh-proxy.com/#' "$SETTINGS"
 preset core_repo liuran001/mihomo
-preset core_mirror https://ghfast.top/
+preset core_mirror https://gh-proxy.com/
 preset autostart 1
 preset tethering 0
 preset tethering_interfaces ap0,wlan1,rndis0,usb0,bt-pan

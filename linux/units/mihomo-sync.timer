@@ -1,0 +1,10 @@
+[Unit]
+Description=Check whether the shared mihomo config is due for a sync
+
+[Timer]
+OnBootSec=3min
+OnUnitActiveSec=5min
+AccuracySec=30s
+
+[Install]
+WantedBy=timers.target

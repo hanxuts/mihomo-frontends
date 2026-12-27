@@ -1,0 +1,36 @@
+p: &p {type: http, interval: 3600, health-check: {enable: true, url: https://cp.cloudflare.com, interval: 300}}
+rd: {type: http, behavior: domain, format: mrs, interval: 86400}
+proxy-providers:
+  甲:
+    <<: *p
+    path: ./proxy_provider/甲.yaml
+    url: "https://sub.example.com/a?token=new"
+    override: {additional-prefix: "[甲] "}
+proxies:
+  - {name: DNS_Hijack, type: dns}
+  - {name: TS, type: tailscale, hostname: my-phone, state-dir: ts-phone, udp: true}
+proxy-groups:
+  - {name: 🚀 节点选择, type: select, use: [甲], proxies: [DIRECT]}
+rule-providers:
+  ads: {type: http, behavior: domain, format: mrs, interval: 86400, path: ./rule_provider/ads.mrs, url: "https://gh-proxy.com/https://github.com/example/rules/raw/ads.mrs"}
+  CN-IP: {type: http, behavior: ipcidr, format: mrs, interval: 86400, path: ./rule_provider/cn-ip.mrs, url: "https://gh-proxy.com/https://github.com/example/rules/raw/cn-ip.mrs"}
+dns: {enable: true, listen: "127.0.0.1:1053", enhanced-mode: redir-host, nameserver: [223.5.5.5]}
+rules:
+  - DST-PORT,53,DNS_Hijack
+  - IP-CIDR,100.64.0.0/10,TS,no-resolve
+  - RULE-SET,ads,REJECT
+  - RULE-SET,CN-IP,DIRECT
+  - MATCH,🚀 节点选择
+mixed-port: 7890
+allow-lan: false
+ipv6: false
+external-controller: 127.0.0.1:9090
+secret: "0123"
+listeners:
+  - name: ebpf-in
+    type: ebpf
+    network: [tcp, udp]
+    bypass-rule-set: [CN-IP]
+    local: {data-plane: tc, ipv6: false}
+    shared: {data-plane: packet_rewrite}
+log-level: warning

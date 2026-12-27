@@ -1,7 +1,7 @@
 #!/bin/sh
 # Sub-Store 按需安装：substore-install all|node|backend|frontend
 # 由 luci.mihomo 的 substore_install 在后台拉起；进度写日志，结束时写结果文件（ok 或错误说明）。
-# node 用系统包管理器安装（apk / opkg），后端与前端从 GitHub 下载（走「内核」页设置的镜像）。
+# node 用系统包管理器安装（apk / opkg），后端与前端从 GitHub 下载（走「内核」页设置的镜像，不通时换备用镜像，最后直连）。
 RUN=/var/run/mihomo-luci
 DIR=${MIHOMO_SUBSTORE_DIR:-/etc/mihomo/substore}
 LOG=$RUN/substore-install.log
@@ -25,19 +25,30 @@ die() { say "失败：$1"; finish "$1" 1; }
 
 mirror=$(uci -q get mihomo.core.mirror)
 case "$mirror" in http://*|https://*) ;; *) mirror= ;; esac
+# 所选镜像在前，其余内置镜像备用（与 core.uc 的 MIRRORS 一致）；没有设置镜像时只直连
+mirrors=$mirror
+[ -z "$mirror" ] || for m in https://gh-proxy.com/ https://gh-proxy.org/ https://ghproxy.net/; do
+	[ "$m" = "$mirror" ] || mirrors="$mirrors $m"
+done
 
-# 先走镜像，失败再直连
+# 依次尝试各个镜像，都失败再直连；连不上或速度过低时尽快换下一个
 fetch() {
-	if [ -n "$mirror" ]; then
-		curl -fSL --noproxy '*' -m 600 -o "$2" "$mirror$1" 2>>"$LOG" && return 0
-		say "镜像下载失败，改为直连"
-	fi
-	curl -fSL -m 600 -o "$2" "$1" 2>>"$LOG"
+	for m in $mirrors; do
+		curl -fSL --noproxy '*' --connect-timeout 10 --speed-limit 1024 --speed-time 30 -m 600 -o "$2" "$m$1" 2>>"$LOG" && return 0
+		say "镜像 $m 下载失败"
+	done
+	curl -fSL --connect-timeout 10 -m 600 -o "$2" "$1" 2>>"$LOG"
+}
+
+fetch_api() {
+	for m in $mirrors; do
+		curl -fsSL --noproxy '*' --connect-timeout 5 -m 15 "$m$1" 2>/dev/null && return 0
+	done
+	curl -fsSL --connect-timeout 10 -m 30 "$1" 2>/dev/null
 }
 
 release_tag() {
-	url="https://api.github.com/repos/$1/releases/latest"
-	{ { [ -n "$mirror" ] && curl -fsSL --noproxy '*' -m 30 "$mirror$url" 2>/dev/null; } || curl -fsSL -m 30 "$url" 2>/dev/null; } |
+	fetch_api "https://api.github.com/repos/$1/releases/latest" |
 		grep -o '"tag_name"[[:space:]]*:[[:space:]]*"[^"]*"' | head -n 1 | sed 's/.*"\([^"]*\)"$/\1/'
 }
 

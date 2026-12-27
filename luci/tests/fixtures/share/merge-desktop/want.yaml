@@ -1,0 +1,18 @@
+proxy-providers:
+  a: {type: http, path: ./proxy_provider/a.yaml, url: "https://sub.example.com/a"}
+  b: {type: http, path: ./proxy_provider/b.yaml, url: "https://sub.example.com/b"}
+  c: {type: http, path: ./keep/c.yaml, url: "https://sub.example.com/c"}
+proxies:
+  - {name: tail, type: tailscale, control-url: "https://hs.example.com"}
+  - {name: DNS_Hijack-2, type: dns}
+proxy-groups:
+  - {name: DNS_Hijack, type: select, include-all-providers: true}
+dns: {enable: true, nameserver: [223.5.5.5], listen: "0.0.0.0:1053", ipv6: true}
+rules:
+  - DST-PORT,53,DNS_Hijack-2
+  - DST-PORT,53,DIRECT
+  - MATCH,DNS_Hijack
+external-controller: 0.0.0.0:9090
+secret: abc
+listeners:
+  - {name: ebpf-in, type: ebpf, mode: hybrid, shared: {interface: [br-lan]}}

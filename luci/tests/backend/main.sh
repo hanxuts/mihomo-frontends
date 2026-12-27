@@ -11,10 +11,11 @@ export MIHOMO_LUCI_HOME=$H MIHOMO_LUCI_RUN=$T/run MIHOMO_LUCI_INIT=$B/fake-init.
 	MIHOMO_LUCI_UCI_DIR=$T/uci MIHOMO_LUCI_RELEASE_BASE=file://$T/release/ \
 	MIHOMO_LUCI_SUBSTORE_DIR=$H/substore MIHOMO_LUCI_NODE=$T/no-node MIHOMO_LUCI_SUBSTORE_INIT=$T/no-substore-init \
 	MIHOMO_LUCI_SUBSTORE_INSTALLER=$T/no-substore-install \
+	MIHOMO_LUCI_CRONTAB=$T/run/crontab MIHOMO_LUCI_CRON_INIT=$T/no-cron \
 	MIHOMO_LUCI_VERSION_FILE=$T/run/plugin-version MIHOMO_LUCI_APK=$T/release/apk MIHOMO_LUCI_OPKG=$T/no-opkg \
 	MIHOMO_LUCI_PLUGIN_MANIFEST=file://$T/release/update.json MIHOMO_LUCI_PLUGIN_BASE=file://$T/release/ \
 	MIHOMO_LUCI_PLUGIN_INSTALL=$T/release/fake-install MIHOMO_LUCI_PLUGIN_UPGRADER=$T/no-plugin-upgrade
-chmod 755 $B/fake-init.sh $B/fake-mihomo.sh
+chmod 755 $B/fake-init.sh $B/fake-mihomo.sh $B/fake-curl.sh
 tests="$*"
 [ -n "$tests" ] || tests=$(cd $B && ls test_*.uc)
 fail=0
@@ -27,6 +28,7 @@ for t in $tests; do
 	# 内核管理测试会替换内核：把 BIN 指到测试目录，用假内核
 	case $t in
 		test_core.uc) bin="MIHOMO_LUCI_BIN=$T/core-bin/mihomo-ebpf" ;;
+		test_sync.uc) bin="MIHOMO_LUCI_CURL=$B/fake-curl.sh" ;;
 		*) bin= ;;
 	esac
 	# 模板含 GEOSITE/GEOIP 规则，mihomo -t 需要数据文件：用符号链接借用正式目录（本机为 MLT_GEO）里的，避免下载与写闪存

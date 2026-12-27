@@ -1,0 +1,8 @@
+base: {type: select, proxies: [DIRECT, REJECT]}
+proxy-groups:
+  - {name: G, type: select, proxies: [DIRECT, REJECT]}
+  - {name: H, type: fallback, proxies: [DIRECT, REJECT]}
+rules: ["MATCH,G"]
+dns: {enable: true, listen: ":53"}
+listeners:
+  - {name: in, type: mixed, port: 7000, network: [tcp, udp]}

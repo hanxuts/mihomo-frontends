@@ -95,9 +95,9 @@ left=$(ls "$D/run" | grep -v '^backend.lock$' || true)
 echo 'core tests passed'
 
 # ---------- 模块更新 ----------
-MANIFEST=https://github.com/liuran001/mihomo-frontends/releases/latest/download/update.json
-ZIP=https://github.com/liuran001/mihomo-frontends/releases/download/V1.0.1-26110702/mihomo-ebpf-magisk-V1.0.1-26110702.zip
-NOTES=https://github.com/liuran001/mihomo-frontends/releases/download/V1.0.1-26110702/changelog.md
+MANIFEST=https://github.com/hanxuts/mihomo-frontends/releases/latest/download/update.json
+ZIP=https://github.com/hanxuts/mihomo-frontends/releases/download/V1.0.1-26110702/mihomo-ebpf-magisk-V1.0.1-26110702.zip
+NOTES=https://github.com/hanxuts/mihomo-frontends/releases/download/V1.0.1-26110702/changelog.md
 serve_text "$MANIFEST" '{
   "version": "V1.0.1-26110702",
   "versionCode": 26110702,
@@ -136,7 +136,7 @@ mkdir -p "$install_dir/mod/scripts"
   . "$(dirname "$0")/../customize.sh"
 )
 grep -qx 'autostart=1' "$install_dir/data/settings.ini" || { echo 'FAIL preset autostart'; exit 1; }
-grep -qx 'core_mirror=https://ghfast.top/' "$install_dir/data/settings.ini" || { echo 'FAIL preset mirror'; exit 1; }
+grep -qx 'core_mirror=https://gh-proxy.com/' "$install_dir/data/settings.ini" || { echo 'FAIL preset mirror'; exit 1; }
 printf 'autostart=0\ncore_mirror=\n' >"$install_dir/data/settings.ini"
 (
   ui_print() { :; }; abort() { exit 1; }; set_perm() { :; }; set_perm_recursive() { :; }
@@ -147,5 +147,16 @@ printf 'autostart=0\ncore_mirror=\n' >"$install_dir/data/settings.ini"
 grep -qx 'autostart=0' "$install_dir/data/settings.ini" || { echo 'FAIL preset overwrote autostart'; exit 1; }
 grep -qx 'core_mirror=' "$install_dir/data/settings.ini" || { echo 'FAIL preset overwrote mirror'; exit 1; }
 [ "$(grep -c '^autostart=' "$install_dir/data/settings.ini")" = 1 ] || { echo 'FAIL duplicate preset'; exit 1; }
+# 停止服务的旧默认镜像换成新的，自选镜像不动
+for pair in https://ghfast.top/=https://gh-proxy.com/ https://m.example/=https://m.example/; do
+  printf 'core_mirror=%s\n' "${pair%%=*}" >"$install_dir/data/settings.ini"
+  (
+    ui_print() { :; }; abort() { exit 1; }; set_perm() { :; }; set_perm_recursive() { :; }
+    ARCH=arm64 MODPATH="$install_dir/mod" MIHOMO_DATA="$install_dir/data"
+    export ARCH MODPATH MIHOMO_DATA
+    . "$(dirname "$0")/../customize.sh"
+  )
+  grep -qx "core_mirror=${pair#*=}" "$install_dir/data/settings.ini" || { echo "FAIL mirror migration: $pair"; exit 1; }
+done
 rm -rf "$install_dir"
 echo 'install preset tests passed'

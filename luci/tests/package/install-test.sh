@@ -21,6 +21,7 @@ mode() { stat -c %a "$R$1"; }
 check '已安装' "$Q info -e luci-app-mihomo-ebpf >/dev/null"
 check 'init 脚本可执行' "[ \$(mode /etc/init.d/mihomo) = 755 ]"
 check 'apply-job 可执行' "[ \$(mode /usr/libexec/mihomo-luci/apply-job) = 755 ]"
+check 'sync-auto 可执行' "[ \$(mode /usr/libexec/mihomo-luci/sync-auto) = 755 ]"
 check 'UCI 默认文件' "grep -q \"option repo 'liuran001/mihomo'\" $R/etc/config/mihomo"
 check '模板' "[ -s $R/usr/share/mihomo-luci/template.yaml ]"
 check 'rpcd 插件与 ACL' "[ -s $R/usr/share/rpcd/ucode/luci.mihomo.uc ] && [ -s $R/usr/share/rpcd/acl.d/luci-app-mihomo.json ]"

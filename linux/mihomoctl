@@ -1,0 +1,224 @@
+#!/bin/sh
+# mihomo Linux 版的命令行工具。网页里能做的事大多也能在这里做，方便只有 SSH 的机器。
+SCRIPTS=/opt/mihomo-linux/scripts
+export SCRIPTS
+
+usage() {
+  cat <<'EOF'
+用法: mihomoctl <命令>
+
+  status                     运行状态、代理方式与网页地址
+  start | stop | restart     启动、停止、重启代理
+  enable | disable           开机自启的开与关
+  logs [-f | 行数]           查看内核日志
+
+  mode [auto|ebpf|tun|off]   代理方式；off 只提供代理端口
+  gateway on [网卡,…] | off  让局域网里的其他设备也经本机代理
+
+  import 文件或链接          使用一份配置（原配置自动备份）
+  sync                       立即从共用配置同步
+  sync set 地址 [间隔小时]   设置共用配置的地址，随后提示输入访问令牌
+  sync off                   关闭自动同步
+
+  web | web on | web off     网页管理的状态与开关
+  password                   重新设置网页密码
+  core [update]              内核版本、更新内核
+  update                     更新本程序
+  uninstall [--purge]        卸载；--purge 同时删除配置与内核
+EOF
+}
+
+die() { printf '错误：%s\n' "$*" >&2; exit 1; }
+case "${1:-}" in ''|-h|--help|help) usage; exit 0 ;; esac
+[ "$(id -u)" = 0 ] || die '需要 root 权限，请用 sudo 运行'
+
+. "$SCRIPTS/common.sh"
+. "$SCRIPTS/policy-lib.sh"
+. "$SCRIPTS/webui-lib.sh"
+
+script() { name=$1; shift; sh "$SCRIPTS/$name.sh" "$@"; }
+
+# 从单行 JSON 取一个字段（字符串、数字、布尔）；只用于本程序自己的输出
+field() {
+  printf '%s' "$1" | awk -v key="$2" '
+    { at=index($0, "\"" key "\":"); if (!at) exit
+      text=substr($0, at+length(key)+3)
+      if (substr(text,1,1) != "\"") { sub(/[,}].*/, "", text); print text; exit }
+      out=""
+      for (pos=2; pos<=length(text); pos++) {
+        char=substr(text,pos,1)
+        if (char == "\"") break
+        if (char == "\\") { pos++; char=substr(text,pos,1); if (char == "n") char="\n" }
+        out=out char
+      }
+      print out
+    }'
+}
+
+# 运行返回 JSON 的脚本：成功时结果在 reply，失败时打印原因并退出
+call() {
+  reply=$(script "$@" 2>&1)
+  case "$reply" in *'"ok":true'*) return 0 ;; esac
+  message=$(field "$reply" error)
+  die "${message:-$reply}"
+}
+
+mode_text() {
+  case "$1" in auto) printf '自动' ;; ebpf) printf 'eBPF' ;; tun) printf 'TUN' ;; off) printf '仅代理端口' ;; *) printf '—' ;; esac
+}
+
+web_addresses() {
+  port=$(field "$1" port)
+  printf '  http://127.0.0.1:%s\n' "$port"
+  [ "$(field "$1" lan)" = true ] || return 0
+  ip -4 -o addr show scope global 2>/dev/null | awk '$2 !~ /^(docker|br-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]|virbr|podman|cni)/ { sub("/.*", "", $4); print $4 }' | grep -E '^(10\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.)' | sort -u | sed "s|.*|  http://&:$port|"
+}
+
+new_password() {
+  password=$(od -An -N9 -tx1 /dev/urandom | tr -d ' \n')
+  call webui passwd "$(printf '%s' "$password" | base64 -w 0)"
+}
+
+case "$1" in
+  status)
+    call mihomo status; service=$reply
+    call machine get; machine=$reply
+    if [ "$(field "$service" running)" = true ]; then
+      printf '代理：运行中（%s），已运行 %s 秒\n' "$(mode_text "$(field "$machine" active)")" "$(field "$service" uptime)"
+    else
+      echo '代理：未运行'
+    fi
+    printf '代理方式：%s\n' "$(mode_text "$(field "$machine" mode)")"
+    [ "$(field "$machine" ebpf)" = true ] || printf 'eBPF 不可用：%s\n' "$(field "$machine" ebpf_reason)"
+    if [ "$(field "$machine" gateway)" = true ]; then printf '网关：已开启，网卡 %s\n' "$(field "$machine" gateway_interfaces)"; else echo '网关：未开启'; fi
+    if autostart; then echo '开机自启：开'; else echo '开机自启：关'; fi
+    if [ -x "$BIN" ]; then "$BIN" -v 2>/dev/null | head -n 1 | sed 's/^/内核：/'; else echo '内核：未安装（mihomoctl core update）'; fi
+    [ -s "$CONFIG" ] || echo '配置：还没有。打开网页按向导设置，或用 mihomoctl import / sync set'
+    if webd_alive; then echo '网页管理：'; web_addresses "$("$WEBD" get -c "$WEBD_CONF")"; else echo '网页管理：未运行（mihomoctl web on）'; fi
+    ;;
+  start|restart|stop)
+    script mihomo "$1" || exit 1
+    case "$1" in stop) echo '已停止' ;; *) printf '已启动（%s）\n' "$(mode_text "$(runtime_info mode)")" ;; esac
+    ;;
+  enable|disable)
+    script mihomo "$1" || exit 1
+    [ "$1" = enable ] && echo '已开启开机自启' || echo '已关闭开机自启'
+    ;;
+  logs)
+    case "${2:-}" in
+      -f) exec journalctl -u "$CORE_UNIT" -n 50 -f -o cat ;;
+      ''|*[!0-9]*) exec journalctl -u "$CORE_UNIT" -n 100 -o cat --no-pager ;;
+      *) exec journalctl -u "$CORE_UNIT" -n "$2" -o cat --no-pager ;;
+    esac
+    ;;
+  mode)
+    if [ -n "${2:-}" ]; then call machine set "$2"; fi
+    call machine get
+    printf '代理方式：%s' "$(mode_text "$(field "$reply" mode)")"
+    active=$(field "$reply" active)
+    [ -n "$active" ] && printf '，正在使用 %s' "$(mode_text "$active")"
+    echo
+    ;;
+  gateway)
+    call policy get; policy=$reply
+    auto=0; [ "$(field "$policy" autostart)" = true ] && auto=1
+    case "${2:-}" in
+      on) tether=1 ;;
+      off) tether=0 ;;
+      '') call machine get
+          if [ "$(field "$reply" gateway)" = true ]; then printf '网关：已开启，网卡 %s\n' "$(field "$reply" gateway_interfaces)"; else echo '网关：未开启'; fi
+          exit 0 ;;
+      *) die '用法: mihomoctl gateway on [网卡,…] | off' ;;
+    esac
+    picked=${3:-}; pick_mode=all; [ -z "$picked" ] || pick_mode=only
+    call policy set "$auto" "$tether" "$(printf '%s' "$picked" | base64 -w 0)" '' off '' "$pick_mode" ''
+    if [ "$tether" = 1 ]; then
+      call machine get
+      nics=$(field "$reply" gateway_interfaces)
+      [ -n "$nics" ] || die '已保存，但没有找到连接局域网的网卡；可以指定：mihomoctl gateway on 网卡名'
+      printf '已开启网关，网卡 %s。\n把其他设备的网关和 DNS 都改成本机地址即可。\n' "$nics"
+    else echo '已关闭网关'; fi
+    ;;
+  import)
+    [ -n "${2:-}" ] || die '用法: mihomoctl import 文件或链接'
+    ensure_dirs || exit 1
+    source_file=$2
+    case "$2" in
+      http://*|https://*) call host fetch "$2" clash.meta; source_file=$RUN_DIR/import.yaml ;;
+    esac
+    [ -s "$source_file" ] || die "找不到文件 $source_file"
+    [ "$(wc -c <"$source_file")" -le 4194304 ] || die '配置超过 4 MB'
+    base64 -w 0 "$source_file" >"$RUN_DIR/stage.b64" || exit 1
+    rm -f "$RUN_DIR/import.yaml"
+    call apply --staged reload
+    if pid_alive; then echo '已应用新配置'; else echo '已保存，运行 mihomoctl start 启动'; fi
+    ;;
+  sync)
+    case "${2:-}" in
+      '')
+        call sync run
+        case "$reply" in *'"unchanged":true'*) echo '共用配置没有变化' ;; *) echo '同步完成' ;; esac
+        pid_alive || echo '代理未运行，启动：mihomoctl start'
+        ;;
+      set)
+        [ -n "${3:-}" ] || die '用法: mihomoctl sync set 地址 [间隔小时]'
+        # 令牌从终端或标准输入读，不放在命令行里（会留在历史记录中）
+        if [ -t 0 ]; then
+          printf '访问令牌（公开地址直接回车；已设置过也可回车保留）：'
+          stty -echo; IFS= read -r token; stty echo; echo
+        else IFS= read -r token || :; fi
+        hours=${4:-6}; case "$hours" in *[!0-9]*) die '间隔须为 1、3、6、12 或 24' ;; esac
+        call sync set "$(printf '{"enabled":true,"url":"%s","token":"%s","clear_token":false,"hours":%s}' \
+          "$(json_escape "$3")" "$(json_escape "$token")" "$hours" | base64 -w 0)"
+        echo '已保存，现在同步…'
+        exec "$0" sync
+        ;;
+      off)
+        call sync status
+        call sync set "$(printf '{"enabled":false,"url":"%s","token":"","clear_token":false,"hours":%s}' \
+          "$(json_escape "$(field "$reply" url)")" "$(field "$reply" hours)" | base64 -w 0)"
+        echo '已关闭自动同步'
+        ;;
+      *) die '用法: mihomoctl sync [set 地址 [间隔小时] | off]' ;;
+    esac
+    ;;
+  web)
+    case "${2:-}" in
+      on|off)
+        enabled=true; [ "$2" = on ] || enabled=false
+        call webui set "$(printf '{"enabled":%s}' "$enabled" | base64 -w 0)"
+        ;;
+      '') ;;
+      *) die '用法: mihomoctl web [on|off]' ;;
+    esac
+    if webd_alive; then echo '网页管理已开启：'; web_addresses "$("$WEBD" get -c "$WEBD_CONF")"; else echo '网页管理未开启'; fi
+    ;;
+  password)
+    if [ -t 0 ]; then
+      printf '新密码（至少 6 位，直接回车则随机生成）：'
+      stty -echo; IFS= read -r password; stty echo; echo
+    else IFS= read -r password || :; fi
+    if [ -z "$password" ]; then new_password; printf '网页密码：%s\n' "$password"
+    else call webui passwd "$(printf '%s' "$password" | base64 -w 0)"; echo '密码已更新'; fi
+    ;;
+  core)
+    case "${2:-}" in
+      '') if [ -x "$BIN" ]; then "$BIN" -v | head -n 1; else echo '内核未安装'; fi ;;
+      update)
+        echo '下载内核…'
+        call core download
+        if [ "$(field "$reply" unchanged)" = true ]; then printf '已是最新版本 %s\n' "$(field "$reply" version)"; exit 0; fi
+        printf '内核已更新到 %s\n' "$(field "$reply" version)"
+        if pid_alive; then script mihomo restart || exit 1; echo '代理已重启'; fi
+        ;;
+      *) die '用法: mihomoctl core [update]' ;;
+    esac
+    ;;
+  update)
+    call module-update upgrade
+    if [ "$(field "$reply" unchanged)" = true ]; then printf '已是最新版本 %s\n' "$(field "$reply" version)"
+    else printf '正在安装 %s，进度：journalctl -u mihomo-update\n' "$(field "$reply" version)"; fi
+    ;;
+  uninstall) shift; exec sh /opt/mihomo-linux/setup.sh uninstall "$@" ;;
+  *) usage >&2; exit 2 ;;
+esac

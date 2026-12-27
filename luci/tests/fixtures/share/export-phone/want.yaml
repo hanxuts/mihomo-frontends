@@ -1,0 +1,9 @@
+p: {type: http, interval: 3600}
+proxy-providers:
+  甲: {type: http, interval: 3600, path: ./proxy_provider/甲.yaml, url: "https://sub.example.com/a"}
+  乙: {type: http, interval: 3600, path: ./proxy_provider/乙.yaml, url: "https://sub.example.com/b"}
+proxies:
+  - {name: TS, type: tailscale, exit-node: home}
+  - {name: 🇭🇰 香港, type: socks5, server: 192.0.2.1, port: 1}
+dns: {enable: true, nameserver: [223.5.5.5]}
+rules: ["MATCH,DIRECT"]

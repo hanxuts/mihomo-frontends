@@ -17,14 +17,18 @@ one() {
 ZIP=$(one "*-magisk-$VERSION.zip")
 APK=$(one "luci-app-mihomo-ebpf-$PKGVER.apk")
 IPK=$(one "luci-app-mihomo-ebpf_${PKGVER}_all.ipk")
+# Linux 无界面版，两种架构各一个
+AMD64=$(one "mihomo-linux-amd64-$VERSION.tar.gz")
+ARM64=$(one "mihomo-linux-arm64-$VERSION.tar.gz")
 sha() { sha256sum "$1" | cut -d' ' -f1; }
 
 mkdir -p "$OUT"
 # 每个字段一行：模块用 sed 逐行读取
 python3 - "$VERSION" "$CODE" "$BASE" "$PKGVER" \
-	"$(basename "$ZIP")" "$(sha "$ZIP")" "$(basename "$APK")" "$(sha "$APK")" "$(basename "$IPK")" "$(sha "$IPK")" >"$OUT/update.json" <<'PY'
+	"$(basename "$ZIP")" "$(sha "$ZIP")" "$(basename "$APK")" "$(sha "$APK")" "$(basename "$IPK")" "$(sha "$IPK")" \
+	"$(basename "$AMD64")" "$(sha "$AMD64")" "$(basename "$ARM64")" "$(sha "$ARM64")" >"$OUT/update.json" <<'PY'
 import json, sys
-version, code, base, pkgver, zip_, zipsha, apk, apksha, ipk, ipksha = sys.argv[1:]
+version, code, base, pkgver, zip_, zipsha, apk, apksha, ipk, ipksha, amd64, amd64sha, arm64, arm64sha = sys.argv[1:]
 print(json.dumps({
     'version': version,
     'versionCode': int(code),
@@ -35,6 +39,10 @@ print(json.dumps({
         'version': pkgver,
         'apk': {'name': apk, 'url': base + '/' + apk, 'sha256': apksha},
         'ipk': {'name': ipk, 'url': base + '/' + ipk, 'sha256': ipksha},
+    },
+    'linux': {
+        'amd64': {'name': amd64, 'url': base + '/' + amd64, 'sha256': amd64sha},
+        'arm64': {'name': arm64, 'url': base + '/' + arm64, 'sha256': arm64sha},
     },
 }, indent=2, ensure_ascii=False))
 PY
@@ -59,4 +67,5 @@ prev=$(git describe --tags --abbrev=0 --match 'V*' "$TAG^" 2>/dev/null || true)
 	echo "- OpenWrt 25.12 及以后（apk）：\`apk add --allow-untrusted $(basename "$APK")\`"
 	echo "- OpenWrt 24.10（opkg）：\`opkg install $(basename "$IPK")\`；23.05 及更早不支持"
 	echo '- 已安装的 LuCI 插件可在「内核」页一键升级'
+	echo "- Linux 无界面版（Debian、Ubuntu、Arch 等，x86_64 / arm64）：\`curl -fsSL https://github.com/$REPO/releases/latest/download/install.sh | sudo sh\`"
 } >"$OUT/changelog.md"

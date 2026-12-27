@@ -1,0 +1,17 @@
+[Unit]
+Description=mihomo autostart
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStartPre=-/bin/sh /opt/mihomo-linux/scripts/machine.sh wait-gateway
+# 手动停止只管到下次开机。容器重启后系统的 boot_id 不变，这里直接清掉记录
+ExecStartPre=-/bin/rm -f /var/lib/mihomo/run/boot-id
+# 没有开启「开机自启」时什么也不做
+ExecStart=/bin/sh /opt/mihomo-linux/scripts/mihomo.sh autostart
+TimeoutStartSec=180
+
+[Install]
+WantedBy=multi-user.target

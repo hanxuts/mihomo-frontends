@@ -2047,4 +2047,4 @@ function run_post(list) {
 	}
 }
 
-export { NAMES, TS_CHECK_DIR, context, sections, apply_ops, run_post, validation_copy, disabled_read, home_path, rule_uses, same };
+export { NAMES, TS_CHECK_DIR, context, sections, apply_ops, run_post, validation_copy, disabled_read, home_path, rule_uses, same, ebpf_roles };

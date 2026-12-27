@@ -63,7 +63,7 @@ discovery_interfaces() {
     case "$interface_name" in ''|*[!a-zA-Z0-9_.-]*) continue ;; esac
     [ "${#interface_name}" -le 15 ] || continue
     case "$interface_name" in
-      lo|tun*|tap*|utun*|ip6tnl*|ip6gre*|sit*|ipip*|gre*|gretap*|erspan*|vti*|veth*|ifb*|dummy*|wg*|tailscale*|zt*|clash*|mihomo*|p2p*|aware*|nan*) continue ;;
+      lo|tun*|tap*|utun*|ip6tnl*|ip6gre*|sit*|ipip*|gre*|gretap*|erspan*|vti*|veth*|ifb*|dummy*|wg*|tailscale*|zt*|clash*|mihomo*|docker*|br-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]*|virbr*|p2p*|aware*|nan*) continue ;;
     esac
     interface_type=$(cat "$interface_path/type" 2>/dev/null)
     case "$interface_type" in ''|1) ;; *) continue ;; esac

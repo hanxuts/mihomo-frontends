@@ -1,20 +1,23 @@
 #!/bin/sh
-# mihomo eBPF 一键安装 / 更新
+# mihomo 一键安装 / 更新
 #   OpenWrt：安装或更新 LuCI 插件（自动选择 apk 或 ipk）
 #   Android：安装或更新 Magisk / KernelSU / APatch 模块（需要 root）
+#   Linux（systemd，x86_64 或 arm64）：安装或更新无界面版，用浏览器或命令行管理
 #
 # 用法：
 #   OpenWrt：wget -qO- https://github.com/liuran001/mihomo-frontends/releases/latest/download/install.sh | sh
 #   Android（Termux）：curl -fsSL https://github.com/liuran001/mihomo-frontends/releases/latest/download/install.sh | su -c sh
+#   Linux：curl -fsSL https://github.com/liuran001/mihomo-frontends/releases/latest/download/install.sh | sudo sh
 # 国内网络可以经镜像下载脚本，并用 MIRROR 让脚本里的下载也走镜像：
-#   wget -qO- https://ghfast.top/https://github.com/liuran001/mihomo-frontends/releases/latest/download/install.sh | MIRROR=https://ghfast.top/ sh
+#   wget -qO- https://gh-proxy.com/https://github.com/liuran001/mihomo-frontends/releases/latest/download/install.sh | MIRROR=https://gh-proxy.com/ sh
 # 其它环境变量：FORCE=1 版本相同也重新安装；DRY_RUN=1 只下载校验，不安装
 set -u
 
 REPO=liuran001/mihomo-frontends
 MANIFEST_URL=https://github.com/$REPO/releases/latest/download/update.json
 PKG_PREFIX=https://github.com/$REPO/releases/download/
-DEFAULT_MIRROR=https://ghfast.top/
+# 内置镜像：依次尝试（与 LuCI 插件、Android 模块一致）
+MIRRORS='https://gh-proxy.com/ https://gh-proxy.org/ https://ghproxy.net/'
 MODID=mihomo-ebpf
 MIRROR=${MIRROR:-}
 FORCE=${FORCE:-0}
@@ -51,17 +54,20 @@ fetch_one() { # <url> <输出文件>
 	fi
 }
 
-# 指定了 MIRROR 时先走镜像；否则先直连，失败再试默认镜像
+fetch_via() { # <镜像前缀，空为直连> <url> <输出文件>
+	rm -f "$3"
+	fetch_one "$1$2" "$3" && [ -s "$3" ]
+}
+
+# 指定了 MIRROR 时先走它；否则先直连。失败后依次试内置镜像，成功的那个留给后面的下载用
 fetch() { # <url> <输出文件>
-	rm -f "$2"
-	if [ -n "$MIRROR" ]; then
-		fetch_one "$MIRROR$1" "$2" && [ -s "$2" ] && return 0
-		fetch_one "$1" "$2" && [ -s "$2" ] && return 0
-	else
-		fetch_one "$1" "$2" && [ -s "$2" ] && return 0
-		say "直连 GitHub 失败，改用镜像 $DEFAULT_MIRROR"
-		fetch_one "$DEFAULT_MIRROR$1" "$2" && [ -s "$2" ] && { MIRROR=$DEFAULT_MIRROR; return 0; }
-	fi
+	fetch_via "$MIRROR" "$1" "$2" && return 0
+	for m in $MIRRORS; do
+		[ "$m" = "$MIRROR" ] && continue
+		say "下载失败，改用镜像 $m"
+		fetch_via "$m" "$1" "$2" && { MIRROR=$m; return 0; }
+	done
+	[ -n "$MIRROR" ] && fetch_via '' "$1" "$2" && return 0
 	rm -f "$2"
 	return 1
 }
@@ -98,7 +104,7 @@ check_pkg() { # <地址> <sha256> <扩展名>
 
 download_verified() { # <地址> <sha256> <输出文件>
 	say "下载 ${1##*/}"
-	fetch "$1" "$3" || die '下载失败，请检查网络，或设置 MIRROR=https://ghfast.top/ 后重试'
+	fetch "$1" "$3" || die '下载失败，请检查网络，或设置 MIRROR=镜像地址 后重试'
 	[ "$(sha256_of "$3")" = "$2" ] || die 'sha256 校验失败，文件不完整或已被篡改'
 	say 'sha256 校验通过'
 }
@@ -173,10 +179,40 @@ install_android() {
 	fi
 }
 
+# ---------- Linux ----------
+
+install_linux() {
+	[ "$(id -u)" = 0 ] || die '需要 root 权限：请用 sudo sh 运行'
+	[ -d /run/systemd/system ] || die '需要使用 systemd 的发行版（Debian、Ubuntu、Arch 等）'
+	case "$(uname -m)" in
+		x86_64|amd64) arch=amd64 ;;
+		aarch64|arm64) arch=arm64 ;;
+		*) die "不支持的架构 $(uname -m)，目前只有 x86_64 与 arm64" ;;
+	esac
+	url=$(get "linux.$arch.url")
+	sha=$(get "linux.$arch.sha256")
+	[ -n "$url" ] || die '最新版本没有 Linux 安装包'
+	check_pkg "$url" "$sha" tar.gz
+	prop=/opt/mihomo-linux/module.prop
+	code=$(sed -n 's/^versionCode=//p' "$prop" 2>/dev/null)
+	cur=$(sed -n 's/^version=//p' "$prop" 2>/dev/null)
+	say "已安装：${cur:-无}　最新：$latest"
+	if [ -n "$code" ] && [ "$code" -ge "$latest_code" ] 2>/dev/null && [ "$FORCE" != 1 ]; then
+		say '已是最新版本。需要重新安装时加 FORCE=1'
+		return 0
+	fi
+	pkg=$WORK/mihomo-linux.tar.gz
+	download_verified "$url" "$sha" "$pkg"
+	[ "$DRY_RUN" = 1 ] && { say 'DRY_RUN=1，跳过安装'; return 0; }
+	tar -xzf "$pkg" -C "$WORK" --no-same-owner || die '解压失败'
+	# 能连上的镜像也用来下载内核
+	MIRROR="$MIRROR" sh "$WORK/mihomo-linux/setup.sh" install </dev/null || die '安装失败'
+}
+
 # ---------- 入口 ----------
 
 say '获取最新版本信息…'
-fetch "$MANIFEST_URL" "$WORK/update.json" || die '获取更新信息失败，请检查网络，或设置 MIRROR=https://ghfast.top/ 后重试'
+fetch "$MANIFEST_URL" "$WORK/update.json" || die '获取更新信息失败，请检查网络，或设置 MIRROR=镜像地址 后重试'
 flatten "$WORK/update.json" >"$WORK/manifest"
 latest=$(get version)
 latest_code=$(get versionCode)
@@ -186,6 +222,8 @@ if [ -f /etc/openwrt_release ]; then
 	install_openwrt
 elif [ -d /data/adb ] || [ -f /system/build.prop ]; then
 	install_android
+elif [ "$(uname -s)" = Linux ] && [ -d /run/systemd/system ]; then
+	install_linux
 else
-	die '只支持 OpenWrt 与已 root 的 Android'
+	die '只支持 OpenWrt、已 root 的 Android 与使用 systemd 的 Linux'
 fi

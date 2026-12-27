@@ -57,12 +57,9 @@ function parse_manifest(text, fmt) {
 		changelog: type(m.changelog) == 'string' ? m.changelog : null };
 }
 
-// 与内核下载相同的线路（本机代理 → 镜像），最后再试一次直连：镜像不通时插件更新仍可用
+// 与内核下载相同的线路
 function plugin_routes() {
-	let list = CORE.routes(CORE.settings(), CORE.proxy_port());
-	if (!length(filter(list, (r) => r.name == 'direct')))
-		push(list, { name: 'direct', label: '直连', prefix: '', args: ['--noproxy', '*'] });
-	return list;
+	return CORE.routes(CORE.settings(), CORE.proxy_port());
 }
 
 function latest(opts) {
@@ -71,7 +68,7 @@ function latest(opts) {
 		return { ok: false, error: '没有找到 apk 或 opkg，无法自动升级' };
 	U.mkdir_p(P.RUN_DIR);
 	let file = P.RUN_DIR + '/plugin-update.json';
-	let r = CORE.fetch(MANIFEST, file, { max_time: 5, routes: opts?.routes ?? plugin_routes() });
+	let r = CORE.fetch(MANIFEST, file, { quick: true, routes: opts?.routes ?? plugin_routes() });
 	if (!r.ok)
 		return { ok: false, error: '获取更新信息失败：' + r.error };
 	let res = parse_manifest(fs.readfile(file), fmt);

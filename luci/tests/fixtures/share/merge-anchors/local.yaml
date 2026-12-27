@@ -1,0 +1,8 @@
+nets: &nets [tcp, udp]
+listeners:
+  - name: in
+    type: mixed
+    port: 7000
+    network: *nets
+rules: ["MATCH,DIRECT"]
+dns: {enable: true, listen: ":53"}

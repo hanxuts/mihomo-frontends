@@ -89,9 +89,10 @@ status() {
 # ---------- 下载 ----------
 
 fetch_file() {
-  mirror=$(core_mirror)
-  if [ -n "$mirror" ] && curl -fSL -m 900 -o "$2" "$mirror$1" 2>>"$SS_LOG"; then return 0; fi
-  curl -fSL -m 900 -o "$2" "$1" 2>>"$SS_LOG"
+  for mirror in $(core_mirrors); do
+    curl -fSL --connect-timeout 10 --speed-limit 1024 --speed-time 30 -m 900 -o "$2" "$mirror$1" 2>>"$SS_LOG" && return 0
+  done
+  curl -fSL --connect-timeout 10 -m 900 -o "$2" "$1" 2>>"$SS_LOG"
 }
 
 # release 解析在 mihomo-webd 里（webd/release.go）；查不到 tag 时为空

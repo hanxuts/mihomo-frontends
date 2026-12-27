@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -168,17 +169,17 @@ func TestFetchReleaseFallback(t *testing.T) {
 	if _, err := fetchRelease("liuran001/mihomo", "missing tag", "https://m/"); err == nil {
 		t.Fatal("explicit tag must not fall back")
 	}
-	if strings.Join(*requested, " ") != "https://m/"+base+"/tags/missing%20tag "+base+"/tags/missing%20tag" {
+	if want := withMirror("https://m/", base+"/tags/missing%20tag"); !slices.Equal(*requested, want) {
 		t.Fatalf("requested %v", *requested)
 	}
 }
 
 func TestCoreSettings(t *testing.T) {
 	env := toolEnv{data: t.TempDir()}
-	result, err := coreSettings(env, "-", "-", "https://ghfast.top/")
+	result, err := coreSettings(env, "-", "-", "https://gh-proxy.com/")
 	expectJSON(t, result, err, `{"ok":true}`)
 	result, err = coreCommand(env, []string{"get_settings"})
-	expectJSON(t, result, err, `{"ok":true,"repo":"liuran001/mihomo","tag":"","mirror":"https://ghfast.top/"}`)
+	expectJSON(t, result, err, `{"ok":true,"repo":"liuran001/mihomo","tag":"","mirror":"https://gh-proxy.com/"}`)
 	result, err = coreSettings(env, "owner/repo", "v1", "-")
 	expectJSON(t, result, err, `{"ok":true}`)
 	result, err = coreCommand(env, []string{"get_settings"})
@@ -267,7 +268,7 @@ func TestCoreCheckDownloadRollback(t *testing.T) {
 	downloads = nil
 	_, err = coreDownload(env, true)
 	expectError(t, err, "需要可运行的 Android 内核")
-	if len(downloads) != 2 || downloads[0] != "https://m/"+asset {
+	if want := append([]string{"https://m/" + asset}, withMirror(builtinMirrors[0], asset)...); !slices.Equal(downloads, want) {
 		t.Fatalf("downloads %v", downloads)
 	}
 	if coreVersion(env.bin()) != "alpha-old-ebpf" {
@@ -333,6 +334,19 @@ func TestParseManifest(t *testing.T) {
 	for input, want := range bad {
 		_, err := parseManifest([]byte(input))
 		expectError(t, err, want)
+	}
+}
+
+func TestWithMirror(t *testing.T) {
+	const address = "https://github.com/a"
+	for mirror, want := range map[string][]string{
+		"":                {address},
+		"https://m/":      {"https://m/" + address, builtinMirrors[0] + address, builtinMirrors[1] + address, builtinMirrors[2] + address, address},
+		builtinMirrors[1]: {builtinMirrors[1] + address, builtinMirrors[0] + address, builtinMirrors[2] + address, address},
+	} {
+		if got := withMirror(mirror, address); !slices.Equal(got, want) {
+			t.Errorf("withMirror(%q) = %v, want %v", mirror, got, want)
+		}
 	}
 }
 

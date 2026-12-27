@@ -23,7 +23,7 @@ mkdir -p "$DATA" "$CTRL"
 cp -r root/. "$DATA/"
 find "$DATA" -type d -exec chmod 755 {} +
 find "$DATA" -type f -exec chmod 644 {} +
-chmod 755 "$DATA/etc/init.d/mihomo" "$DATA/etc/init.d/mihomo-substore" "$DATA/usr/libexec/mihomo-luci/apply-job" "$DATA/usr/libexec/mihomo-luci/substore-install" "$DATA/usr/libexec/mihomo-luci/plugin-upgrade"
+chmod 755 "$DATA/etc/init.d/mihomo" "$DATA/etc/init.d/mihomo-substore" "$DATA/usr/libexec/mihomo-luci/apply-job" "$DATA/usr/libexec/mihomo-luci/substore-install" "$DATA/usr/libexec/mihomo-luci/plugin-upgrade" "$DATA/usr/libexec/mihomo-luci/sync-auto"
 
 SIZE=$(du -sb "$DATA" | cut -f1)
 cat >"$CTRL/control" <<EOF

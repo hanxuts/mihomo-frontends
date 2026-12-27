@@ -8,6 +8,7 @@ import * as S from 'mihomo.service';
 import * as F from 'mihomo.forms';
 import * as CORE from 'mihomo.core';
 import * as SU from 'mihomo.setup';
+import * as SYNC from 'mihomo.sync';
 
 const ERR_BUSY = '另一个保存正在进行，请稍后再试';
 const ERR_CONFLICT = '配置已在别处修改，请刷新后重试';
@@ -230,6 +231,9 @@ function prepare(kind, args) {
 			return err(ERR_CONFLICT);
 		return SU.prepare(args);
 	}
+	// 配置同步：下载与合并都在后台任务里
+	if (kind == 'sync')
+		return SYNC.prepare(args);
 	// 内核任务不写候选文件
 	if (kind == 'core')
 		return { opts: { force: !!args.force } };
@@ -243,7 +247,7 @@ function begin(kind, args) {
 	if (!lock_acquire(id))
 		return { ok: false, error: ERR_BUSY };
 	// 首次安装时可能还没有配置目录，模板、文件和 URL 导入都需先创建它。
-	if (index(['raw', 'patch', 'restore', 'setup'], kind) >= 0 && !U.mkdir_p(P.HOME)) {
+	if (index(['raw', 'patch', 'restore', 'setup', 'sync'], kind) >= 0 && !U.mkdir_p(P.HOME)) {
 		lock_release();
 		return { ok: false, error: '无法创建配置目录：' + P.HOME };
 	}
@@ -353,7 +357,7 @@ function job_ctx(id) {
 	};
 }
 
-// 配置类任务（raw、patch、restore、setup）：校验 → 备份 → 替换 → 重启 → 失败回滚。
+// 配置类任务（raw、patch、restore、setup、sync）：校验 → 备份 → 替换 → 重启 → 失败回滚。
 // opts.start 为真时（向导）：服务未运行也启用开机自启并启动；opts.adapted 原样写入结果
 function config_body(ctx, opts) {
 	let step = ctx.step, finish = ctx.finish;
@@ -438,6 +442,8 @@ function job_body(id) {
 		return CORE.job_update(ctx, j.opts);
 	if (j.kind == 'core_rollback')
 		return CORE.job_rollback(ctx);
+	if (j.kind == 'sync')
+		return SYNC.job(ctx, j.opts, config_body);
 	if (j.kind == 'setup') {
 		// 下载与补全在配置流程之前；失败时不留候选文件
 		let pre = SU.job_pre(ctx, j.opts);

@@ -1026,7 +1026,7 @@
   // 分享链接解析与节点表单（shared/proxylink.js）
   function linkLib() {
     const lib = root.mihomoProxyLink;
-    if (!lib) throw new Error('节点解析模块未加载，请重新安装完整模块');
+    if (!lib) throw new Error('节点解析模块未加载，请重新安装完整的安装包');
     return lib;
   }
 
@@ -1365,6 +1365,8 @@
     return proxies.some((item) => isObject(item) && item.type === 'tailscale');
   }
 
+  const DEAD_MIRROR = 'https://ghfast.top/';
+  const DEFAULT_MIRROR = 'https://gh-proxy.com/';
   const TAILNET_CIDRS = ['100.64.0.0/10', 'fd7a:115c:a1e0::/48'];
 
   function buildListener(data, current, host) {
@@ -1445,9 +1447,9 @@
       const detail = !ebpf.length ? '新增 eBPF 透明代理入口（本机 cgroup + 共享 packet_rewrite）'
         : legacy.length ? '把旧写法 ' + legacy.join('、') + ' 展开到 local/shared' + (tailnetMissing ? '，并让 Tailnet 地址进入 mihomo' : '')
         : tailnetMissing ? 'Tailnet 地址（100.64.0.0/10）加入 bypass-exclude，避免被当作私网直连'
-        : '整理为模块可接管的单个 eBPF listener';
+        : '整理为可接管的单个 eBPF listener';
       step('ebpf', ebpf.length ? '规范 eBPF 入站' : '添加 eBPF 入站',
-        detail + (removed > 0 ? '，移除 ' + removed + ' 个不适用于手机的 listener' : ''), false, () => {
+        detail + (removed > 0 ? '，移除 ' + removed + ' 个不适用于本机的 listener' : ''), false, () => {
           const built = buildListener(data, ebpf[0], info);
           const node = doc.createNode([built]);
           node.flow = false;
@@ -1472,7 +1474,7 @@
     // 3. 去掉路由器专用字段。
     const routerKeys = ['tproxy-port', 'redir-port', 'routing-mark', 'interface-name', 'iptables', 'ebpf', 'auto-redirect'].filter((key) => data[key] !== undefined);
     if (routerKeys.length) {
-      step('router', '移除路由器专用字段', routerKeys.join('、') + ' 在手机上无效或会让出站绑定到不存在的网卡', true, () => {
+      step('router', '移除路由器专用字段', routerKeys.join('、') + ' 在本机上无效或会让出站绑定到不存在的网卡', true, () => {
         for (const key of routerKeys) doc.delete(key);
         refresh();
       });
@@ -1482,7 +1484,7 @@
     const controller = typeof data['external-controller'] === 'string' ? data['external-controller'] : '';
     const port = /:(\d{1,5})$/.exec(controller);
     if (!controller) {
-      step('controller', '启用本机控制器', '模块通过 127.0.0.1:9090 管理内核', false, () => { doc.set('external-controller', '127.0.0.1:9090'); refresh(); });
+      step('controller', '启用本机控制器', '管理程序通过 127.0.0.1:9090 管理内核', false, () => { doc.set('external-controller', '127.0.0.1:9090'); refresh(); });
     } else if (!/^(127\.0\.0\.1|localhost|\[::1\]):/.test(controller)) {
       step('controller', '控制器只监听本机', controller + ' 会在公共 Wi-Fi 下暴露管理接口，改为 127.0.0.1:' + (port ? port[1] : '9090'), true, () => {
         doc.set('external-controller', '127.0.0.1:' + (port ? port[1] : '9090'));
@@ -1516,6 +1518,24 @@
           const node = doc.getIn(path.slice(0, -1), true);
           // 带合并键的条目直接在条目层写入，避免改到锚点
           if (Y.isMap(node)) node.set(path[path.length - 1], value); else setIn(doc, path, value);
+        }
+        refresh();
+      });
+    }
+    // 已停止服务的镜像：规则集、面板与 GEO 数据都下载不了
+    const dead = [];
+    for (const section of ['proxy-providers', 'rule-providers']) {
+      for (const [name, item] of Object.entries(isObject(data[section]) ? data[section] : {})) if (isObject(item)) dead.push([[section, name, 'url'], item.url]);
+    }
+    dead.push([['external-ui-url'], data['external-ui-url']]);
+    for (const [key, value] of Object.entries(isObject(data['geox-url']) ? data['geox-url'] : {})) dead.push([['geox-url', key], value]);
+    const deadUrls = dead.filter(([, value]) => typeof value === 'string' && value.startsWith(DEAD_MIRROR));
+    if (deadUrls.length) {
+      step('mirror', '更换失效的下载镜像', deadUrls.length + ' 个下载地址用了已停止服务的 ghfast.top，改为 ' + DEFAULT_MIRROR, true, () => {
+        for (const [path, value] of deadUrls) {
+          const node = path.length > 1 ? doc.getIn(path.slice(0, -1), true) : null;
+          const fixed = DEFAULT_MIRROR + value.slice(DEAD_MIRROR.length);
+          if (Y.isMap(node)) node.set(path[path.length - 1], fixed); else setIn(doc, path, fixed);
         }
         refresh();
       });

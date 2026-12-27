@@ -10,8 +10,11 @@ for module_busybox in /data/adb/ksu/bin/busybox /data/adb/magisk/busybox /data/a
   fi
 done
 
-MODDIR=${MODDIR:-/data/adb/modules/mihomo-ebpf}
 SCRIPTS=${SCRIPTS:-${0%/*}}
+# Linux 版（linux/）的安装包里多带几个 linux-*.sh：这里换掉目录，下面各处换掉与 systemd、网卡有关的函数
+PLATFORM=android
+[ ! -f "$SCRIPTS/linux-env.sh" ] || . "$SCRIPTS/linux-env.sh"
+MODDIR=${MODDIR:-/data/adb/modules/mihomo-ebpf}
 DATA=${MIHOMO_DATA:-/data/adb/mihomo}
 BIN=$DATA/mihomo
 BIN_PREV=$DATA/mihomo.prev
@@ -100,6 +103,15 @@ autostart() { [ "$(setting_get autostart 0)" = 1 ]; }
 core_repo() { setting_get core_repo 'liuran001/mihomo'; }
 core_tag() { setting_get core_tag ''; }
 core_mirror() { setting_get core_mirror ''; }
+# 依次尝试的镜像：所选的在前，其余内置镜像备用（与 webd/tools.go 的 builtinMirrors 一致）；没有设置镜像时为空
+core_mirrors() {
+  selected=$(core_mirror)
+  [ -n "$selected" ] || return 0
+  printf '%s\n' "$selected"
+  for builtin in https://gh-proxy.com/ https://gh-proxy.org/ https://ghproxy.net/; do
+    [ "$builtin" = "$selected" ] || printf '%s\n' "$builtin"
+  done
+}
 file_rev() { if [ -f "$1" ]; then md5sum "$1" | awk '{print $1}'; else printf none; fi; }
 
 json_escape() {

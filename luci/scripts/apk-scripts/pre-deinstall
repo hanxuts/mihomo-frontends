@@ -5,4 +5,9 @@ for s in mihomo-substore mihomo; do
 	/etc/init.d/$s stop 2>/dev/null
 	/etc/init.d/$s disable 2>/dev/null
 done
+# 配置同步的计划任务
+if grep -q '# mihomo-luci-sync' /etc/crontabs/root 2>/dev/null; then
+	sed -i '/# mihomo-luci-sync$/d' /etc/crontabs/root
+	/etc/init.d/cron restart 2>/dev/null
+fi
 exit 0
